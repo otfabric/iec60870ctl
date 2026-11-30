@@ -117,7 +117,10 @@ func TestMonitorSwitchover(t *testing.T) {
 }
 
 // With --no-reconnect a monitor of a group ends with exit 4 when no connection of it is
-// left, not when the first one is lost.
+// left. That it goes on when the active one is lost while a standby is established is
+// iec's TestMonitorGroupNoReconnect: only the monitor's session tells when the standby is
+// established on its side, and the station's "connected" can come before that, when the
+// group rightly has no connection to switch to (seen under load as exit 4 here).
 func TestMonitorSwitchoverNoReconnect(t *testing.T) {
 	a := stationtest.Start(t, stationtest.Model)
 	b := stationtest.Start(t, stationtest.Model)
@@ -130,12 +133,6 @@ func TestMonitorSwitchoverNoReconnect(t *testing.T) {
 	active, standby := activeOf(t, a, b, "started")
 	eventually(t, "the standby connection", func() bool { return standby.HasEvent("connected") })
 	_ = active.Close()
-	eventually(t, "the switchover", func() bool { return standby.HasEvent("started") })
-	select {
-	case code := <-done:
-		t.Fatalf("monitor ended with %d when the standby took over\n%s", code, stderr.String())
-	case <-time.After(200 * time.Millisecond):
-	}
 	_ = standby.Close()
 	select {
 	case code := <-done:
@@ -143,7 +140,7 @@ func TestMonitorSwitchoverNoReconnect(t *testing.T) {
 			t.Fatalf("exit %d, want 4\n%s", code, stderr.String())
 		}
 	case <-time.After(10 * time.Second):
-		t.Fatal("monitor did not end when the group was lost")
+		t.Fatalf("monitor did not end when the group was lost\n%s", stderr.String())
 	}
 }
 

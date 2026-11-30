@@ -141,11 +141,14 @@ func Monitor(ctx context.Context, cfg *config.MonitorConfig, status io.Writer, e
 	}
 
 	var (
-		mu       sync.Mutex
-		emitErr  error
-		lost     = make(chan error, 1)
-		started  int
-		switches int // calls of the switch handler with a connection
+		mu      sync.Mutex
+		emitErr error
+		lost    = make(chan error, 1)
+		// groupLost is set, and the monitor stopped, when --no-reconnect is set and no
+		// connection of the redundancy group is left.
+		groupLost error
+		started   int
+		switches  int // calls of the switch handler with a connection
 		// interrogations are the general interrogations of --interrogate on the connections
 		// of a group that took over.
 		interrogations sync.WaitGroup
@@ -226,10 +229,14 @@ func Monitor(ctx context.Context, cfg *config.MonitorConfig, status io.Writer, e
 			if active == nil {
 				say("monitor: switchover: no connection of the redundancy group is available")
 				if cfg.NoReconnect {
-					select {
-					case lost <- fmt.Errorf("%w: no connection of the redundancy group has data transfer started", iec104.ErrConnectionLost):
-					default:
-					}
+					// The end of the monitor, also while it is still connecting: the group
+					// can lose its connections before Dial returns. Stopping ctx makes the
+					// later calls of this handler return at once, so that no switchover is
+					// reported or counted after this.
+					mu.Lock()
+					groupLost = fmt.Errorf("%w: no connection of the redundancy group has data transfer started", iec104.ErrConnectionLost)
+					mu.Unlock()
+					stop()
 				}
 				return
 			}
@@ -262,11 +269,15 @@ func Monitor(ctx context.Context, cfg *config.MonitorConfig, status io.Writer, e
 	if err != nil {
 		// A station that floods may deliver --count values before the connection is fully
 		// set up: the handler then stops ctx, and Dial fails only because of that. That is
-		// the end the user asked for, not an interruption.
+		// the end the user asked for, not an interruption. So is a redundancy group that
+		// lost every connection before Dial returned, with --no-reconnect.
 		mu.Lock()
 		reached := emitErr != nil || countReached(sum.Values, cfg.Count)
-		eerr := emitErr
+		eerr, gl := emitErr, groupLost
 		mu.Unlock()
+		if gl != nil {
+			return sum, WrapError(gl)
+		}
 		if !reached || parent.Err() != nil {
 			return sum, err
 		}
@@ -295,6 +306,9 @@ func Monitor(ctx context.Context, cfg *config.MonitorConfig, status io.Writer, e
 	defer mu.Unlock()
 	if emitErr != nil {
 		return sum, errs.Output(errs.CodeOutputWriteFailed, emitErr)
+	}
+	if groupLost != nil {
+		return sum, WrapError(groupLost)
 	}
 	return sum, fatal
 }
