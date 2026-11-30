@@ -5,6 +5,19 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.13.1
+
+**Date:** 2026-11-30
+**Previous release:** v0.13.0
+
+No command, flag, exit code or JSON field is added or changed in any of the four tools.
+
+### Changed
+
+- Built on go-iec60870-5 v0.11.0 (was v0.10.0) (go-iec60870-5 RELEASE.md, v0.11.0). The library adds decision points for the controlled stations of IEC 104, 101, 102 and 103 (`server.WithAuthorizer`, `Config.Authorizer`), request and connection facts (`server.WithObserver`, `Config.OnRequest`) and `client.WithAllowedTypes`; the tools set none of them, so the simulated stations of `server start` accept and the clients send what they did before. Of the library's behaviour changes: `server.WithTLS` now also applies on `Serve`, but iec104ctl wraps its listener in TLS itself, so `--tls` behaves as before; a metrics hook or `sec.Config.OnEvent` that panics no longer ends a session, and the tools' hooks do not panic; the context of an iec104ctl station session ends as soon as its connection ends. docs/iec102ctl/LIMITATIONS.md and docs/iec103ctl/LIMITATIONS.md name go-iec60870-5 v0.11.0.
+
+---
+
 ## v0.13.0
 
 **Date:** 2026-11-20
