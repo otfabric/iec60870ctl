@@ -5,6 +5,19 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.13.2
+
+**Date:** 2026-11-30
+**Previous release:** v0.13.1
+
+No command, flag, exit code or JSON field is added or changed in any of the four tools.
+
+### Fixed
+
+- iec104ctl `client monitor --standby-url … --no-reconnect`: when the redundancy group loses every connection while the monitor is still connecting, the monitor now ends at once with exit `4`, as it does later on. Before, it reported `monitor: switchover: no connection of the redundancy group is available` and then waited until `--timeout` had passed (10 s by default), because the group's connect missed the connection that had been active for a moment. After it has reported that no connection is left, the monitor no longer reports or counts a switchover to a connection the group starts while the monitor is ending; before, its summary could show `1 switchovers` next to exit `4`.
+
+---
+
 ## v0.13.1
 
 **Date:** 2026-11-30
