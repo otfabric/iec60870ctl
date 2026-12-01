@@ -15,7 +15,7 @@ These conventions are a **stable contract** for scripting. Field names are snake
 | Durations | `duration_ms`, `rtt_ms` (numbers, milliseconds with fractions) |
 | Repeated rows | `points`, `rows`, `steps`, `stations`, `entries`, `devices`: **arrays of objects**, empty arrays rather than null |
 | A row that failed | `error` object (`kind`, `code`, `message`); omitted when the row is fine |
-| Fatal error | one object `{"error": {"kind", "code", "message"}}` on stdout, nothing else; see [exitcodes.md](../exitcodes.md) |
+| Fatal error | one object `{"error": {"kind", "code", "message"}}` on stdout, nothing else; see [exitcodes.md](../exitcodes.md). Optional `recovery` (string) only when `client monitor --standby-url --no-reconnect` ends because no connection of the redundancy group is left: see [Streams and stderr](#streams-and-stderr) below; omitted otherwise |
 
 ## Point
 
@@ -54,7 +54,7 @@ One information object as a station reported it. Used by `client interrogate`, `
 
 ## Streams and stderr
 
-- With `--standby-url`, `target` of a result is the connection of the redundancy group the command ran on. `client monitor` writes `monitor: switchover: data transfer on <url>` on stderr, and its summary counts the switchovers. When no connection of the group is available it writes `monitor: switchover: no connection of the redundancy group is available; recovery: <state>` on stderr ([usage](usage.md#redundant-connections)); with `--no-reconnect` it then ends with exit `4` (`connection_lost`), and the JSON error object has `recovery`: `"takeover"`, `"authenticating"`, `"connecting"` or `"waiting"` (the group was still recovering), `"stopped"` (it had stopped) or `"not-needed"`. No other error object has `recovery`.
+- With `--standby-url`, `target` of a result is the connection of the redundancy group the command ran on. `client monitor` writes `monitor: switchover: data transfer on <url>` on stderr, and its summary counts the switchovers. When no connection of the group is available it writes `monitor: switchover: no connection of the redundancy group is available; recovery: <state>` on stderr ([usage](usage.md#redundant-connections)); with `--no-reconnect` it then ends with exit `4` (`connection_lost`), and the JSON error object has `recovery`: `"takeover"`, `"authenticating"`, `"connecting"` or `"waiting"` (the group was still recovering), `"stopped"` (it had stopped and recovers nothing) or `"not-needed"` (a connection had data transfer started again by the time the state was read). `recovery` is optional: no other error object has it, and a row's `error` object never does.
 
 - A streaming command writes **compact** JSON, one object per line; every other command writes **one** indented JSON document.
 - Progress, connection state, summaries and the `--debug` frame trace go to **stderr**, as text, in every format. stdout holds nothing but the result.
