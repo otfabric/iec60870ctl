@@ -153,9 +153,35 @@ func TestRenderFatal(t *testing.T) {
 	if !strings.Contains(stdout.String(), `"message": "timeout"`) {
 		t.Errorf("message from the kind: %s", stdout.String())
 	}
+	// An error that carries the recovery state of a redundancy group adds it to the JSON
+	// error object, typed or not; the text is unchanged.
+	lost := errs.New(errs.KindTransport, errs.CodeConnectionLost, "connection error: lost", recoveryErr{"waiting"})
+	stdout.Reset()
+	RenderFatal(inv, lost, &stdout, &stderr, false)
+	want = "{\n  \"error\": {\n    \"kind\": \"transport\",\n    \"code\": \"connection_lost\",\n    \"message\": \"connection error: lost\",\n    \"recovery\": \"waiting\"\n  }\n}\n"
+	if stdout.String() != want {
+		t.Errorf("json error object with recovery:\n%s", stdout.String())
+	}
+	stdout.Reset()
+	RenderFatal(inv, recoveryErr{"stopped"}, &stdout, &stderr, false)
+	if !strings.Contains(stdout.String(), `"recovery": "stopped"`) || !strings.Contains(stdout.String(), `"internal_unexpected"`) {
+		t.Errorf("untyped with recovery: %s", stdout.String())
+	}
+	stderr.Reset()
+	RenderFatal(&Invocation{}, lost, &stdout, &stderr, false)
+	if stderr.String() != "error: connection error: lost\n" {
+		t.Errorf("text with recovery: %q", stderr.String())
+	}
+
 	// When stdout cannot be written, say so on stderr.
 	stderr.Reset()
 	if code := RenderFatal(inv, typed, failing{}, &stderr, false); code != 10 || !strings.Contains(stderr.String(), "pipe closed") {
 		t.Errorf("stdout fails: code %d, stderr %q", code, stderr.String())
 	}
 }
+
+// recoveryErr is an errs.RecoveryError.
+type recoveryErr struct{ recovery string }
+
+func (e recoveryErr) Error() string    { return "no connection left" }
+func (e recoveryErr) Recovery() string { return e.recovery }

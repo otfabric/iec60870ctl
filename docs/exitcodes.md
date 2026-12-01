@@ -14,7 +14,7 @@ iec101ctl, iec102ctl, iec103ctl and iec104ctl share one set of stable exit codes
 | 10 | Output / internal (`KindOutput`, `KindInternal`): the result could not be written, or something unexpected happened |
 | 130 | Interrupted (`KindInterrupted`): Ctrl-C or SIGTERM before a one-shot command had its result. A second Ctrl-C or SIGTERM while a command is still ending (a logout, the end of a session or stream) ends the process at once with `130` |
 
-**Kind vs code:** `kind` drives the exit code; `code` in the JSON error object is stable for machines. Do not parse the human `message`.
+**Kind vs code:** `kind` drives the exit code; `code` in the JSON error object is stable for machines. Do not parse the human `message`. iec104ctl `client monitor --standby-url --no-reconnect` adds `recovery` to the error object when no connection of the redundancy group is left (`connection_lost`, exit `4`): the recovery state of the group ([docs/iec104ctl/json-output.md](iec104ctl/json-output.md)); no other error has it.
 
 | `kind` | `code` values |
 |--------|---------------|

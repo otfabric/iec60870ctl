@@ -62,6 +62,11 @@ func writeFatalJSON(stdout, stderr io.Writer, err error, debug bool) error {
 }
 
 func errorInfoFromErr(err error) errs.Info {
+	info := errs.Info{
+		Kind:    string(errs.KindInternal),
+		Code:    errs.CodeInternalUnexpected,
+		Message: err.Error(),
+	}
 	if e, ok := errs.As(err); ok {
 		msg := e.Message
 		if msg == "" && e.Cause != nil {
@@ -70,17 +75,16 @@ func errorInfoFromErr(err error) errs.Info {
 		if msg == "" {
 			msg = err.Error()
 		}
-		return errs.Info{
+		info = errs.Info{
 			Kind:    string(e.Kind),
 			Code:    e.Code,
 			Message: msg,
 		}
 	}
-	return errs.Info{
-		Kind:    string(errs.KindInternal),
-		Code:    errs.CodeInternalUnexpected,
-		Message: err.Error(),
+	if r, ok := errors.AsType[errs.RecoveryError](err); ok {
+		info.Recovery = r.Recovery()
 	}
+	return info
 }
 
 func writeCauseChain(w io.Writer, err error) {

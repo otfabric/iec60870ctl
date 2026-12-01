@@ -4,6 +4,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"strings"
 	"testing"
@@ -141,6 +142,25 @@ func TestMonitorSwitchoverNoReconnect(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatalf("monitor did not end when the group was lost\n%s", stderr.String())
+	}
+	// The JSON error object and the status line carry the recovery state of the group,
+	// which goes on reconnecting: in progress.
+	var env struct {
+		Error struct{ Kind, Code, Recovery string }
+	}
+	if err := json.Unmarshal([]byte(stdout.String()), &env); err != nil {
+		t.Fatalf("stdout is not a JSON error object: %v\n%s", err, stdout.String())
+	}
+	switch env.Error.Recovery {
+	case "takeover", "authenticating", "connecting", "waiting":
+	default:
+		t.Errorf("error object %+v: no recovery in progress", env.Error)
+	}
+	if env.Error.Kind != "transport" || env.Error.Code != "connection_lost" {
+		t.Errorf("error object %+v", env.Error)
+	}
+	if line := "no connection of the redundancy group is available; recovery: " + env.Error.Recovery + " (in progress)"; !strings.Contains(stderr.String(), line) {
+		t.Errorf("stderr has no %q:\n%s", line, stderr.String())
 	}
 }
 

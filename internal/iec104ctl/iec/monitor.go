@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/otfabric/go-iec60870-5/asdu"
@@ -20,9 +21,9 @@ import (
 	"github.com/otfabric/iec60870ctl/internal/iec104ctl/types"
 )
 
-// monitorDial is how Monitor connects; a test replaces it to order the connection after
-// the --count values.
-var monitorDial = Dial
+// monitorDial is how Monitor connects ([Dial], with the session given to opened before it
+// connects); a test replaces it to order the connection after the --count values.
+var monitorDial = dialOpened
 
 // monitorReconnect is the backoff of the reconnection after a lost connection; the zero
 // value is the library's (1 s, doubling up to 30 s). A test shortens or lengthens it.
@@ -78,6 +79,53 @@ func monitorCA(s string) (ca asdu.CommonAddr, set bool, err error) {
 	}
 	return asdu.CommonAddr(n), true, nil
 }
+
+// recoveryName is the name of the recovery state of a redundancy group (go-iec60870-5
+// client.Recovery) in the output of client monitor: "not-needed", "takeover",
+// "authenticating", "connecting", "waiting" or "stopped".
+func recoveryName(r client.Recovery) string {
+	return strings.ReplaceAll(r.String(), " ", "-")
+}
+
+// recoveryNote is what client monitor adds to "no connection of the redundancy group is
+// available": the group's recovery state, and whether the group is still recovering (a
+// standby being taken over, authenticated or connected, or the wait for the next attempt)
+// or has stopped.
+func recoveryNote(r client.Recovery) string {
+	switch r {
+	case client.RecoveryStopped:
+		return "recovery: stopped"
+	case client.RecoveryNotNeeded:
+		return "recovery: not-needed (a connection has data transfer started again)"
+	default:
+		return "recovery: " + recoveryName(r) + " (in progress)"
+	}
+}
+
+// groupRecovery returns the recovery state of g, and stopped when there is no group.
+func groupRecovery(g *client.Group) client.Recovery {
+	if g == nil {
+		return client.RecoveryStopped
+	}
+	return g.Status().Recovery
+}
+
+// lostGroupError ends client monitor --standby-url --no-reconnect when no connection of the
+// redundancy group has data transfer started. It is iec104.ErrConnectionLost and carries
+// the recovery state of the group at that moment, which the JSON error object reports as
+// recovery (errs.RecoveryError).
+type lostGroupError struct {
+	recovery client.Recovery
+}
+
+func (e *lostGroupError) Error() string {
+	return iec104.ErrConnectionLost.Error() + ": no connection of the redundancy group has data transfer started"
+}
+
+func (e *lostGroupError) Unwrap() error { return iec104.ErrConnectionLost }
+
+// Recovery implements errs.RecoveryError.
+func (e *lostGroupError) Recovery() string { return recoveryName(e.recovery) }
 
 // countReached reports whether values has reached --count; a count of 0 is no count. The
 // comparison is made in 64 bits, so that every count of the uint32 flag holds on a
@@ -149,6 +197,8 @@ func Monitor(ctx context.Context, cfg *config.MonitorConfig, status io.Writer, e
 		groupLost error
 		started   int
 		switches  int // calls of the switch handler with a connection
+		// group is the redundancy group of the monitor's session, set before it connects.
+		group atomic.Pointer[client.Group]
 		// interrogations are the general interrogations of --interrogate on the connections
 		// of a group that took over.
 		interrogations sync.WaitGroup
@@ -227,14 +277,15 @@ func Monitor(ctx context.Context, cfg *config.MonitorConfig, status io.Writer, e
 				return
 			}
 			if active == nil {
-				say("monitor: switchover: no connection of the redundancy group is available")
+				rec := groupRecovery(group.Load())
+				say("monitor: switchover: no connection of the redundancy group is available; %s", recoveryNote(rec))
 				if cfg.NoReconnect {
 					// The end of the monitor, also while it is still connecting: the group
 					// can lose its connections before Dial returns. Stopping ctx makes the
 					// later calls of this handler return at once, so that no switchover is
 					// reported or counted after this.
 					mu.Lock()
-					groupLost = fmt.Errorf("%w: no connection of the redundancy group has data transfer started", iec104.ErrConnectionLost)
+					groupLost = &lostGroupError{recovery: rec}
 					mu.Unlock()
 					stop()
 				}
@@ -265,7 +316,7 @@ func Monitor(ctx context.Context, cfg *config.MonitorConfig, status io.Writer, e
 		opts = append(opts, client.WithStartHandler(func(sctx context.Context, c *client.Client) { interrogate(sctx, c) }))
 	}
 
-	s, err := monitorDial(ctx, &cfg.ConnConfig, status, opts...)
+	s, err := monitorDial(ctx, &cfg.ConnConfig, status, func(s *Session) { group.Store(s.Group()) }, opts...)
 	if err != nil {
 		// A station that floods may deliver --count values before the connection is fully
 		// set up: the handler then stops ctx, and Dial fails only because of that. That is
