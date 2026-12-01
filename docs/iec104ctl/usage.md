@@ -231,7 +231,7 @@ Every command has `--help`, with a description and examples.
 
 **Streams:** `client monitor`, `client ping` and `server start` write one record as it happens: one line (**text**), one JSON object per line (**json**, JSON Lines) or one table row (**table**). They run until interrupted with Ctrl-C, which ends them normally.
 
-**Fatal errors:** with `--format json` a command writes a **single JSON error object** to stdout on failure (fields `kind`, `code`, `message`); with **text** or **table** it writes a single **`error:`** line to stderr and leaves stdout empty. Exit codes are stable:
+**Fatal errors:** with `--format json` a command writes a **single JSON error object** to stdout on failure (fields `kind`, `code`, `message`, and the optional `recovery` that only `client monitor --standby-url --no-reconnect` adds when no connection of the redundancy group is left: see [json-output.md](json-output.md#streams-and-stderr)); with **text** or **table** it writes a single **`error:`** line to stderr and leaves stdout empty. Exit codes are stable:
 
 | Code | Meaning |
 |------|---------|
@@ -259,6 +259,7 @@ Every `iec104ctl client` command takes the station as a URL, or as an address an
 
 `--ca` is the common address of the station (default 1). `--timeout` bounds connecting and each request in milliseconds (default 10000); a large station may need more for its general interrogation. `--originator` sets the originator address sent with every request.
 
+<a id="redundant-connections"></a>
 **Redundant connections**
 
 `--standby-url` names a further path to the same station: a second network, or a redundant front end. Give it once per URL (up to 8), or as a comma-separated list. The station URL (`--url`, or `--ip` with `--port`) and the standby URLs then form a **redundancy group** in the sense of IEC 60870-5-104 clause 10 (redundant connections): every connection is established, data transfer is started on one of them, and the others stay in STOPDT, supervised with test frames. When the connection with data transfer started is lost, a standby takes over (go-iec60870-5 `client.Group`).
