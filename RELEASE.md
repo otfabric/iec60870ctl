@@ -5,6 +5,23 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.14.1
+
+**Date:** 2026-12-01
+**Previous release:** v0.14.0
+
+A fix for the simulated station of iec104ctl (`server start`), taken from go-iec60870-5 v0.12.1. No command, flag, exit code or JSON field is added or changed in any of the four tools.
+
+### Fixed
+
+- iec104ctl `server start`: the `file-sent` event is now always reported for a file a controlling station fetched and acknowledged and then closed its connection right away, as iec104ctl `client file-get` does. Before, the station could drop the transfer when the connection ended and lose that acknowledgement, and with it the `file-sent` event (go-iec60870-5 v0.12.1, `FileServer.OnDone`). The event now comes before `disconnected`, as it does when the connection stays open. Files a controlling station sends to the station (`file-received`) were not affected.
+
+### Changed
+
+- Built on go-iec60870-5 v0.12.1 (was v0.12.0) (go-iec60870-5 RELEASE.md, v0.12.1): a fix of the IEC 104 file server only; the API is unchanged. iec101ctl, iec102ctl and iec103ctl only take the dependency. docs/iec102ctl/LIMITATIONS.md and docs/iec103ctl/LIMITATIONS.md name go-iec60870-5 v0.12.1.
+
+---
+
 ## v0.14.0
 
 **Date:** 2026-12-01
