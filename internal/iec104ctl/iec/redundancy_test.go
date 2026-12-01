@@ -102,10 +102,22 @@ func TestMonitorGroupNoReconnect(t *testing.T) {
 		if !errors.As(err, &e) || errs.ExitCodeForKind(e.Kind) != 4 {
 			t.Fatalf("error %v, want one of exit code 4", err)
 		}
+		// The group goes on reconnecting (the monitor ends all the same): its recovery is
+		// in progress, in the error and in the status line.
+		r, ok := errors.AsType[errs.RecoveryError](err)
+		if !ok || !inProgress[r.Recovery()] {
+			t.Errorf("recovery of the error: %v", err)
+		}
+		waitFor(t, status.ch, time.Second, "the recovery state", func(l string) bool {
+			return l == "monitor: switchover: no connection of the redundancy group is available; recovery: "+r.Recovery()+" (in progress)"
+		})
 	case <-time.After(10 * time.Second):
 		t.Fatal("monitor did not end when the group was lost")
 	}
 }
+
+// inProgress are the names of the recovery states of a group that is still recovering.
+var inProgress = map[string]bool{"takeover": true, "authenticating": true, "connecting": true, "waiting": true}
 
 // With --standby-url and --no-reconnect, a group that loses every connection before the
 // monitor's Dial has returned ends the monitor at once, with exit 4. Dial can be that late:
@@ -135,5 +147,8 @@ func TestMonitorGroupLostWhileDialing(t *testing.T) {
 	var e *errs.Error
 	if !errors.As(err, &e) || errs.ExitCodeForKind(e.Kind) != 4 || !errors.Is(err, iec104.ErrConnectionLost) {
 		t.Fatalf("error %v, want the lost group (exit 4)", err)
+	}
+	if r, ok := errors.AsType[errs.RecoveryError](err); !ok || !inProgress[r.Recovery()] {
+		t.Errorf("recovery of the error: %v", err)
 	}
 }

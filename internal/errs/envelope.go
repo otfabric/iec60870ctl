@@ -8,6 +8,17 @@ type Info struct {
 	Kind    string `json:"kind"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// Recovery is the recovery state of a redundancy group, from an error that is a
+	// [RecoveryError]; omitted for every other error.
+	Recovery string `json:"recovery,omitempty"`
+}
+
+// RecoveryError is an error that carries the recovery state of a redundancy group: iec104ctl
+// client monitor --standby-url --no-reconnect when no connection of the group is left
+// ("takeover", "authenticating", "connecting", "waiting", "stopped", "not-needed").
+type RecoveryError interface {
+	error
+	Recovery() string
 }
 
 // Envelope is the top-level JSON shape of a fatal error (--format json).

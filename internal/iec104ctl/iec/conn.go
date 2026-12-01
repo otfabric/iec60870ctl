@@ -315,9 +315,19 @@ func Open(cfg *config.ConnConfig, trace io.Writer, extra ...client.Option) (*Ses
 // Dial is [Open] followed by connecting and starting data transfer, bounded by the timeout
 // of cfg.
 func Dial(ctx context.Context, cfg *config.ConnConfig, trace io.Writer, extra ...client.Option) (*Session, error) {
+	return dialOpened(ctx, cfg, trace, nil, extra...)
+}
+
+// dialOpened is [Dial], and calls opened, when it is not nil, with the session after
+// [Open] and before it connects. A callback of the session, such as the switch handler of a
+// redundancy group, can run before Dial returns; opened gives it the session.
+func dialOpened(ctx context.Context, cfg *config.ConnConfig, trace io.Writer, opened func(*Session), extra ...client.Option) (*Session, error) {
 	s, err := Open(cfg, trace, extra...)
 	if err != nil {
 		return nil, err
+	}
+	if opened != nil {
+		opened(s)
 	}
 	cctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()

@@ -24,8 +24,8 @@ func SetMonitorReconnect(r client.Reconnect) (restore func()) {
 // returns a function that restores the dial.
 func OnMonitorSession(f func(ctx context.Context, s *Session) error) (restore func()) {
 	old := monitorDial
-	monitorDial = func(ctx context.Context, cfg *config.ConnConfig, trace io.Writer, extra ...client.Option) (*Session, error) {
-		s, err := old(ctx, cfg, trace, extra...)
+	monitorDial = func(ctx context.Context, cfg *config.ConnConfig, trace io.Writer, opened func(*Session), extra ...client.Option) (*Session, error) {
+		s, err := old(ctx, cfg, trace, opened, extra...)
 		if err != nil {
 			return nil, err
 		}

@@ -695,8 +695,8 @@ func TestHostileMonitorCountBeforeDialReturns(t *testing.T) {
 	}, nil)
 	old := monitorDial
 	t.Cleanup(func() { monitorDial = old })
-	monitorDial = func(ctx context.Context, cfg *config.ConnConfig, trace io.Writer, extra ...client.Option) (*Session, error) {
-		s, err := old(ctx, cfg, trace, extra...)
+	monitorDial = func(ctx context.Context, cfg *config.ConnConfig, trace io.Writer, opened func(*Session), extra ...client.Option) (*Session, error) {
+		s, err := old(ctx, cfg, trace, opened, extra...)
 		if err != nil {
 			return nil, err
 		}

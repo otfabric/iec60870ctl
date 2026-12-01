@@ -5,6 +5,24 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.14.0
+
+**Date:** 2026-12-01
+**Previous release:** v0.13.2
+
+iec104ctl `client monitor --standby-url` reports the recovery state of the redundancy group when no connection of it is available. Built on go-iec60870-5 v0.12.0. No command, flag or exit code is added or changed in any of the four tools.
+
+### Added
+
+- iec104ctl `client monitor --standby-url`: the line `monitor: switchover: no connection of the redundancy group is available` on stderr is followed by `; recovery: <state>`, the recovery state of the group (go-iec60870-5 `Group.Status`), so that the output tells a group that is still recovering from one that has stopped: `takeover`, `authenticating` (a TLS handshake), `connecting` or `waiting` (for the next attempt), each with `(in progress)`, or `stopped`; `not-needed` when a connection has data transfer started again by the time the state is read. The start of the line is unchanged. Without `--no-reconnect` the monitor goes on while the group recovers, as before.
+- iec104ctl `client monitor --standby-url --no-reconnect --format json`: the JSON error object of a group with no connection left (exit `4`, `connection_lost`, unchanged) has a new field `recovery` with that state ([docs/iec104ctl/json-output.md](docs/iec104ctl/json-output.md), [docs/exitcodes.md](docs/exitcodes.md)). No other error object has it; `kind`, `code` and `message` are unchanged. The monitor still ends at once, also while the group is recovering (v0.13.2).
+
+### Changed
+
+- Built on go-iec60870-5 v0.12.0 (was v0.11.0) (go-iec60870-5 RELEASE.md, v0.12.0). The library's changes are additions; without them nothing changes. It adds an opt-in lifecycle policy for the TLS certificates of IEC 104 connections (`client.WithTLSCertPolicy`, `server.WithTLSCertPolicy`: revalidation after every handshake and at an interval, expiry reported as facts, a refused certificate ends the connection). The tools do not expose it yet: `--tls` verifies the peer certificate once, in the handshake, as before, and an established connection is not ended when the certificate expires. It also adds `Client.Phase` and `Group.Status`, which iec104ctl uses for the recovery state above. docs/iec102ctl/LIMITATIONS.md and docs/iec103ctl/LIMITATIONS.md name go-iec60870-5 v0.12.0.
+
+---
+
 ## v0.13.2
 
 **Date:** 2026-11-30
