@@ -50,6 +50,41 @@ tests and subtests):
   fuzz` is kept in `testdata/fuzz/`.
 - A hostile or chaos test is deterministic for its seed and bounded in time.
 
+## Callback isolation matrix
+
+CONC-R01 and CONC-R02 as policy 1.8 strengthened them (otfabric/engineering
+`standards/concurrency.md`, "Application code execution"). The rows C1 to C12 apply where
+a tool runs application code: a function, interface or sink that someone else supplies.
+iec60870ctl runs none:
+
+- Every package is `internal/` or a `main` package (`cmd/<tool>`); another module cannot
+  supply a callback, and the tools load no plugin, hook or script and start no process.
+- The function values in the code are the tools' own: the `Hooks` of the serial clients
+  (`internal/iec101ctl/iec/conn.go:37-43`), the stations' `Log` and `Now` options
+  (`internal/iec101ctl/station/station.go:32-38`, the same in the other three tools), set by the tools' `server start` to write
+  events to their own stdout. A station serialises its event lines with a lock that guards
+  only the output (`logMu`, `internal/iec101ctl/station/station.go:187-195`,
+  `internal/iec104ctl/station/station.go:334-342`), never protocol state.
+- What the tools pass into go-iec60870-5 (client and server handlers, state, switch and
+  start handlers, the `--debug` tracer as `Metrics`, the iec102 station's logger) is their
+  own code running under the library's execution model. That model is go-iec60870-5's
+  and is reviewed there (otfabric/engineering `audit/reviews/policy-1.8/go-iec60870-5.md`).
+
+| Row | Status |
+|---|---|
+| C1 A callback blocks indefinitely | n/a: no application code; the tools' own callbacks into go-iec60870-5 are covered by its review |
+| C2 A callback re-enters its API | n/a: as C1 |
+| C3 A callback calls another API | n/a: as C1 |
+| C4 A callback calls `Close` | n/a: as C1 |
+| C5 Every execution reservation is occupied | n/a: the tools keep no execution budget for application code |
+| C6 Timeouts repeat under load | n/a: no application code is run or abandoned on a timeout |
+| C7 A late result | n/a: no callback result of application code is applied |
+| C8 An observer blocks or fails during a state change | n/a: no application observer; the event sink is the tool's own stdout |
+| C9 A store fails | n/a: no persistence callback |
+| C10 Panic or `runtime.Goexit` during a mutation | n/a: as C1 |
+| C11 Shutdown while a callback is abandoned | n/a: as C1; the tools' own shutdown is covered by the chaos tests, which leave no goroutines |
+| C12 No callback configured | n/a: no optional application callback |
+
 ## When CI runs
 
 | Event | Workflow | What runs |
