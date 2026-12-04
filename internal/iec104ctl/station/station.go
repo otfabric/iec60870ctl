@@ -255,6 +255,20 @@ func New(m *Model, opts Options) (*Station, error) {
 	return st, nil
 }
 
+// unverifiedTLS returns what the listening event says of a TLS configuration that verifies
+// no client certificate: go-iec60870-5 (v0.15.0) gives the queued events of a station, and
+// the takeover of a redundancy group, only to a connection whose client certificate the
+// TLS configuration verified. Without --tls-client-ca none is.
+func unverifiedTLS(tc *tls.Config, groups bool) string {
+	if tc == nil || tc.ClientAuth == tls.RequireAndVerifyClientCert {
+		return ""
+	}
+	if groups {
+		return ", TLS without --tls-client-ca: no connection receives the queued events or takes a redundancy group over"
+	}
+	return ", TLS without --tls-client-ca: no connection receives the queued events"
+}
+
 // CommonAddr returns the common address of the station.
 func (st *Station) CommonAddr() uint16 { return uint16(st.ca) }
 
@@ -293,6 +307,7 @@ func (st *Station) Serve(ln net.Listener) error {
 	if st.queue != DefaultEventQueue {
 		detail += fmt.Sprintf(", event queue %d", st.queue)
 	}
+	detail += unverifiedTLS(st.opts.TLS, len(st.groups) > 0)
 	st.event(types.ServerEvent{Event: "listening", Detail: detail})
 	err := st.srv.Serve(ln)
 	cancel()

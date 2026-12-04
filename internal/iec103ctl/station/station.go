@@ -17,6 +17,7 @@ import (
 	"github.com/otfabric/go-iec60870-5/iec103/server"
 	"github.com/otfabric/go-iec60870-5/link"
 	"github.com/otfabric/iec60870ctl/internal/iec103ctl/types"
+	"github.com/otfabric/iec60870ctl/internal/line"
 )
 
 func ioLimit(r io.Reader) io.Reader { return io.LimitReader(r, MaxModelSize+1) }
@@ -197,10 +198,13 @@ func loc(l *time.Location) *time.Location {
 // Serve runs the device on one line until ctx ends or the line fails: a fresh protection
 // equipment station, the measurands queued as class 2 data and the simulated changes.
 func (s *Station) Serve(ctx context.Context, rw io.ReadWriter, remote string) error {
-	w := &watched{rw: rw, closed: make(chan struct{})}
+	// The first frame is read once New has returned (line.Gate).
+	gate := line.NewGate(rw)
+	w := &watched{rw: gate, closed: make(chan struct{})}
 	c := s.open()
 	defer s.end(c)
 	srv, err := server.New(w, s.config(c, remote))
+	gate.Open()
 	if err != nil {
 		return err
 	}

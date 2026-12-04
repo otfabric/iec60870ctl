@@ -4,6 +4,7 @@ package station
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -18,6 +19,7 @@ import (
 	"github.com/otfabric/iec60870ctl/internal/format"
 	"github.com/otfabric/iec60870ctl/internal/iec101ctl/iec"
 	"github.com/otfabric/iec60870ctl/internal/iec101ctl/types"
+	"github.com/otfabric/iec60870ctl/internal/line"
 )
 
 // Options configure a [Station] beyond its model.
@@ -218,7 +220,9 @@ func (st *Station) ServeLine(ctx context.Context, rw io.ReadWriteCloser, remote 
 	if st.opts.Trace != nil {
 		iec.NewTracer(st.opts.Trace, p).Attach(&p.Link)
 	}
-	srv, err := server.New(rw, server.Config{
+	// The first frame is read once New has returned (line.Gate).
+	gate := line.NewGate(rw)
+	srv, err := server.New(gate, server.Config{
 		Params:        p,
 		LinkAddr:      l.Addr,
 		Remote:        l.Remote,
@@ -228,6 +232,7 @@ func (st *Station) ServeLine(ctx context.Context, rw io.ReadWriteCloser, remote 
 		RetryInterval: st.opts.RetryInterval,
 		OnState:       c.state,
 	})
+	gate.Open()
 	if err != nil {
 		_ = rw.Close()
 		return err
@@ -238,7 +243,7 @@ func (st *Station) ServeLine(ctx context.Context, rw io.ReadWriteCloser, remote 
 	st.backlog = nil
 	st.mu.Unlock()
 	for _, a := range backlog {
-		_ = srv.Send(a)
+		st.send(a, server.Class1)
 	}
 	st.event(types.ServerEvent{Event: "connected", Remote: remote})
 
@@ -282,19 +287,22 @@ func (c *conn) state(s iec101.State, err error) {
 
 // send queues a monitor-direction ASDU of the station's own initiative on the line being
 // served. Between lines an event (class 1) is kept, up to a bound, for the next line;
-// class 2 data is dropped, since the next line asks for current values anyway.
+// class 2 data is dropped, since the next line asks for current values anyway. A line
+// whose transport has failed is between lines too: its server refuses what is sent with
+// an error wrapping iec101.ErrClosed (go-iec60870-5 v0.16.0) before ServeLine has seen the
+// failure. SendClass only queues, without waiting and without calling back, so it is
+// called under st.mu: the next line takes the backlog when it comes up.
 func (st *Station) send(a *asdu.ASDU, class server.Class) {
 	st.mu.Lock()
-	cur := st.cur
-	if cur == nil {
-		if class == server.Class1 && len(st.backlog) < maxBacklog {
-			st.backlog = append(st.backlog, a)
+	defer st.mu.Unlock()
+	if st.cur != nil {
+		if err := st.cur.SendClass(a, class); !errors.Is(err, iec101.ErrClosed) {
+			return
 		}
-		st.mu.Unlock()
-		return
 	}
-	st.mu.Unlock()
-	_ = cur.SendClass(a, class)
+	if class == server.Class1 && len(st.backlog) < maxBacklog {
+		st.backlog = append(st.backlog, a)
+	}
 }
 
 // HandleASDU implements server.Handler.

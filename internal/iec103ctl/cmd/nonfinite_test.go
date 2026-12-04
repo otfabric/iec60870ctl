@@ -16,6 +16,7 @@ import (
 	"github.com/otfabric/go-iec60870-5/iec103/server"
 	"github.com/otfabric/iec60870ctl/internal/iec103ctl/station"
 	"github.com/otfabric/iec60870ctl/internal/iec103ctl/stationtest"
+	"github.com/otfabric/iec60870ctl/internal/line"
 )
 
 // scls are the short-circuit locations the device of nonFiniteDevice reports.
@@ -42,7 +43,9 @@ func nonFiniteDevice(t *testing.T) *stationtest.Station {
 				defer func() { _ = c.Close() }()
 				var srv *server.Server
 				ready := make(chan struct{})
-				srv, err := server.New(c, server.Config{LinkAddr: 1, CommonAddr: 1, Fun: 160,
+				gate := line.NewGate(c) // the first frame is read once New has returned
+				defer gate.Open()
+				srv, err := server.New(gate, server.Config{LinkAddr: 1, CommonAddr: 1, Fun: 160,
 					Identification: iec103.IdentificationOf(2, "NONFINIT", [4]byte{1, 2, 3, 4}),
 					OnState: func(st iec103.State, _ error) {
 						if st != iec103.StateUp {
@@ -73,6 +76,7 @@ func nonFiniteDevice(t *testing.T) *stationtest.Station {
 					t.Error(err)
 					return
 				}
+				gate.Open()
 				close(ready)
 				<-srv.Done()
 			})

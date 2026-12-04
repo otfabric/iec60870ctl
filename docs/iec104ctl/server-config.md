@@ -178,4 +178,4 @@ Without groups there is one queue for every connection, and the connections are 
 | File transfer (`F_SC_NA_1` …) | serves `files`, lists the directory, takes uploads |
 | Anything else | "unknown type identification" |
 
-The station serves up to `--max-sessions` connections. Without `redundancy.groups`, queued events go to one of them, the one that started data transfer last, and what a connection did not acknowledge goes to the next. With groups, each group has its own queue and its own started connection: see [`redundancy`](#redundancy).
+The station serves up to `--max-sessions` connections. Without `redundancy.groups`, queued events go to one of them, the one that started data transfer last, and what a connection did not acknowledge goes to the next. With groups, each group has its own queue and its own started connection: see [`redundancy`](#redundancy). Over TLS only a connection whose client certificate `--tls-client-ca` verified receives the queued events or takes a group over (go-iec60870-5 v0.15.0); with `--secure` and without groups, only one that has associated receives them (go-iec60870-5 v0.14.0).

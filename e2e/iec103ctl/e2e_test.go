@@ -26,6 +26,7 @@ import (
 	"github.com/otfabric/go-iec60870-5/iec103/client"
 	"github.com/otfabric/go-iec60870-5/iec103/server"
 	"github.com/otfabric/go-iec60870-5/link"
+	"github.com/otfabric/iec60870ctl/internal/line"
 )
 
 // bin returns the binary under test: $E2E_BIN_DIR/iec103ctl (set by make e2e).
@@ -158,8 +159,10 @@ func libraryDevice(t *testing.T) (string, *device) {
 				return
 			}
 			w := &watched{Conn: c, closed: make(chan struct{})}
-			s, err := server.New(w, server.Config{LinkAddr: 4, Fun: 128, Identification: iec103.IdentificationOf(3, "LIBRARY", [4]byte{9, 8, 7, 6}),
+			gate := line.NewGate(w) // the first frame is read once New has returned
+			s, err := server.New(gate, server.Config{LinkAddr: 4, Fun: 128, Identification: iec103.IdentificationOf(3, "LIBRARY", [4]byte{9, 8, 7, 6}),
 				Handler: d, Disturbances: d, SyncDelay: -1})
+			gate.Open()
 			if err != nil {
 				t.Error(err)
 				return

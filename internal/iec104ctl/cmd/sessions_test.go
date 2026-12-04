@@ -54,14 +54,16 @@ func dialRaw(t *testing.T, port string) net.Conn {
 }
 
 // server start serves config.DefaultMaxSessions connections unless --max-sessions says
-// otherwise, and closes a further one at once; --max-sessions 0 serves any number.
+// otherwise, and closes a further one at once; --max-sessions 0 serves any number. The
+// connections are opened one after the other: one address holds only a share of the
+// connections being admitted at once (TestServerStartAdmissionShareOfOneAddress).
 func TestServerStartSessionLimit(t *testing.T) {
 	t.Run("default", func(t *testing.T) {
 		port, log := startServer(t)
-		for range config.DefaultMaxSessions {
+		for i := range config.DefaultMaxSessions {
 			dialRaw(t, port)
+			eventually(t, "the connection to be served", func() bool { return connected(log) == i+1 })
 		}
-		eventually(t, "the allowed connections to be served", func() bool { return connected(log) == config.DefaultMaxSessions })
 		c := dialRaw(t, port)
 		_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
 		n, err := c.Read(make([]byte, 1))
@@ -75,10 +77,10 @@ func TestServerStartSessionLimit(t *testing.T) {
 	})
 	t.Run("no limit", func(t *testing.T) {
 		port, log := startServer(t, "--max-sessions", "0")
-		for range config.DefaultMaxSessions + 1 {
+		for i := range config.DefaultMaxSessions + 1 {
 			dialRaw(t, port)
+			eventually(t, "the connection to be served", func() bool { return connected(log) == i+1 })
 		}
-		eventually(t, "every connection to be served", func() bool { return connected(log) == config.DefaultMaxSessions+1 })
 	})
 }
 
