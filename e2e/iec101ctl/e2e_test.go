@@ -25,6 +25,7 @@ import (
 	"github.com/otfabric/go-iec60870-5/iec101"
 	"github.com/otfabric/go-iec60870-5/iec101/client"
 	"github.com/otfabric/go-iec60870-5/iec101/server"
+	"github.com/otfabric/iec60870ctl/internal/line"
 )
 
 // bin returns the path of the built binary (make e2e sets E2E_BIN_DIR).
@@ -187,7 +188,9 @@ func serveLibrary(t *testing.T, mode string, h *handler) string {
 			if err != nil {
 				return
 			}
-			s, err := server.New(c, server.Config{Params: params(mode), LinkAddr: 3, Remote: 1, CommonAddr: station, Handler: h, RetryInterval: 50 * time.Millisecond})
+			gate := line.NewGate(c) // the first frame is read once New has returned
+			s, err := server.New(gate, server.Config{Params: params(mode), LinkAddr: 3, Remote: 1, CommonAddr: station, Handler: h, RetryInterval: 50 * time.Millisecond})
+			gate.Open()
 			if err != nil {
 				t.Error(err)
 				_ = c.Close()

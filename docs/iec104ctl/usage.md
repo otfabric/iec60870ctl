@@ -688,7 +688,8 @@ What it does:
 - **Executes commands** on the points named as their `target`, direct or select-before-operate, and reports the change as an event with cause "return information caused by a remote command". `select_required` refuses an execute without a select.
 - **Changes values by itself** where the model says `simulate` (`toggle`, `ramp`, `sine`, `random`, `count`), and reports the changes as spontaneous events with a time tag. `cyclic_interval` sends the measured values periodically.
 - **Queues events** of state changes and commands while no controlling station is connected and delivers them to the next one, as an RTU does.
-- **Serves up to 16 connections** (`--max-sessions`; 0 = no limit), of which one receives the events (redundancy). A further connection is closed at once.
+- **Serves up to 16 connections** (`--max-sessions`; 0 = no limit), of which one receives the events (redundancy). A further connection is closed at once. One source (an IPv4 address, or an IPv6 /64 prefix) holds at most one eighth of that number, at least one (8 with no limit), of the connections the station is still admitting, for example in the TLS handshake; a further one from that source is closed at once (go-iec60870-5 v0.14.0).
+- **Over TLS, only a connection with a verified client certificate receives the queued events** or takes a redundancy group over (go-iec60870-5 v0.15.0). Without `--tls-client-ca` there is none: the `listening` event says so, and the queued events wait until the queue is full and the oldest is dropped. Give `--tls-client-ca` and client certificates.
 - **Redundancy groups** (`--redundancy-group`, or `redundancy.groups` in the model): the connections of one controlling station, or of several that back each other up, of which one has data transfer started at a time (IEC 60870-5-104 clause 10). A STARTDT on another connection of the group takes over, and the connection that was started is closed. Each group has its own event queue of `--event-queue` events (1024 by default); when it is full the oldest event is dropped. A connection no group allows is refused (`refused`, "no redundancy group allows the address"), and the connection events carry the group.
 - **Serves files** and, with `uploads.accept`, takes them. The built-in demo station takes none.
 
@@ -711,12 +712,12 @@ With `--secure` the station also logs `secured` when a controlling station has a
 | `--config` | The model file (YAML or JSON). Without it the built-in demo station is served |
 | `--listen`, `--port` | Address and port to listen on. All interfaces and 2404 by default (19998 with TLS) |
 | `--tls-cert`, `--tls-key` | Serve TLS with this certificate |
-| `--tls-client-ca` | Require a client certificate of this CA (mutual TLS) |
+| `--tls-client-ca` | Require a client certificate of this CA (mutual TLS). Over TLS without it no connection receives the queued events or takes a redundancy group over |
 | `--secure`, `--security-cert`, `--security-key`, `--security-trust` | The application-layer security of IEC 62351-5, as for the client: every controlling station must associate with a certificate `--security-trust` accepts, and every ASDU travels as Secure Data |
 | `--association-id` | The AIS, the station's half of the association ID (default 1). Every controlling station (AIM) gets its own association |
 | `--roles` | The roles every controlling station has: `viewer`, `operator`, `engineer`, `installer`, `secadm`, `secaud`, `rbacmnt`. A request no role permits is refused with cause 17. Without it there is no access control |
 | `--allow` | Only accept clients from these addresses or CIDR prefixes |
-| `--max-sessions` | Maximum number of simultaneous connections; a further one is closed at once. 16 by default, 0 = no limit |
+| `--max-sessions` | Maximum number of simultaneous connections; a further one is closed at once. 16 by default, 0 = no limit. One source may hold an eighth of it (at least 1; 8 with no limit) in admission at once |
 | `--redundancy-group` | A redundancy group: `name=address`, `name=prefix` or `name=*` (every other address). Repeat it for every address and group, in order: `--redundancy-group scada=10.0.0.5 --redundancy-group scada=10.1.0.5 --redundancy-group rest=*`. A connection belongs to the first group that allows it. It replaces the groups of the model |
 | `--event-queue` | Events each redundancy group buffers while none of its connections has data transfer started, and until they are acknowledged; when it is full the oldest is dropped. 0 = the model's, else 1024; at most 65536 |
 | `--duration` | Stop after this many seconds, for use in test pipelines |

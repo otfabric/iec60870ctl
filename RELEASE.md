@@ -5,6 +5,53 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.15.0
+
+**Date:** 2026-12-04
+**Previous release:** v0.14.1
+
+Built on go-iec60870-5 v0.19.0 (was v0.12.1), which takes up the fixes of four published advisories of go-iec60870-5 that affect v0.12.1. No command, flag, exit code or JSON field is added or changed in any of the four tools; the behaviour of iec104ctl `server start` changes as listed under Breaking.
+
+### Security
+
+go-iec60870-5 v0.12.1 is affected by four published advisories, all fixed by v0.14.0. They concern the IEC 104 controlled station (`iec104/server`) and the IEC 62351-5 associations (`sec`), which iec104ctl `server start` uses, the associations also with `--secure` on the client commands:
+
+- [GHSA-55r8-vgf5-ch24](https://github.com/otfabric/go-iec60870-5/security/advisories/GHSA-55r8-vgf5-ch24) (affected: <= 0.12.1, fixed in 0.13.0): the IEC 62351-5 random source and key store ran under the association lock.
+- [GHSA-hxxq-rvjq-7wr6](https://github.com/otfabric/go-iec60870-5/security/advisories/GHSA-hxxq-rvjq-7wr6) (affected: <= 0.13.0, fixed in 0.14.0): connections waited in the accept filter without a limit.
+- [GHSA-9hrj-6qxw-h95f](https://github.com/otfabric/go-iec60870-5/security/advisories/GHSA-9hrj-6qxw-h95f) (affected: <= 0.13.0, fixed in 0.14.0): an unauthenticated peer could hold the IEC 62351-5 association lock of a redundancy group.
+- [GHSA-6j69-qmjr-pfmg](https://github.com/otfabric/go-iec60870-5/security/advisories/GHSA-6j69-qmjr-pfmg) (affected: <= 0.13.0, fixed in 0.14.0): with IEC 62351-5 security, an unauthenticated connection could take the default event stream from authenticated stations.
+
+### Breaking
+
+Behaviour only, of iec104ctl `server start`, from go-iec60870-5 (its RELEASE.md and docs/upgrading.md, v0.13.0 to v0.19.0):
+
+- **Over TLS, only a connection with a verified client certificate receives the queued events or takes a redundancy group over** (go-iec60870-5 v0.15.0). Without `--tls-client-ca` the station verifies no client certificate, so no connection receives them: they wait, and once the event queue is full the oldest is dropped. The `listening` event now says so in its `detail` (`TLS without --tls-client-ca: no connection receives the queued events`, with `or takes a redundancy group over` when the station has groups). Measured values the simulation sends without queueing them, and interrogations, are not affected. What to do: give `--tls-client-ca` and client certificates to the controlling stations. There is no flag to restore the earlier behaviour.
+- **With `--secure` and without redundancy groups, the queued events go only to a connection that has associated** (go-iec60870-5 v0.14.0, GHSA-6j69-qmjr-pfmg). A STARTDT alone no longer takes them; the controlling station that started last among those that have associated receives them. Declared redundancy groups and stations without `--secure` are unchanged.
+- **Admission of connections** (go-iec60870-5 v0.13.0 and v0.14.0, GHSA-hxxq-rvjq-7wr6). A connection counts against `--max-sessions` from the moment it is accepted, before `--allow` is checked, and at most 64 connections are being admitted (in the TLS handshake, for one) at once. One source, an IPv4 address or an IPv6 /64 prefix, holds at most an eighth of the smaller of the two limits, at least one: 2 with the default 16 sessions, 1 below 16, 8 with `--max-sessions 0`. A connection beyond a limit is closed at once, before `--allow` is checked, so it is not logged as a `refused` event. Connections of one address opened at the same moment (controlling stations behind a NAT gateway, a test that opens many at once) may find one closed while the others are still being admitted, over TLS in particular: open them one after the other, or connect again.
+
+### Fixed
+
+- iec101ctl `server start`: an event (class 1) that the station produces after the line's transport has failed, and before the station has seen the failure, is kept for the next line, as an event produced between lines is. go-iec60870-5 v0.16.0 reports such a send as failed (`iec101.ErrClosed`); before, it was queued on a line that sent nothing any more and was lost. Class 2 data is not kept, as before.
+
+### Changed
+
+- Built on go-iec60870-5 v0.19.0 (was v0.12.1) (go-iec60870-5 RELEASE.md, v0.13.0 to v0.19.0). The API changes are additions, none of which the tools use. Besides the changes above:
+  - iec101ctl and iec103ctl `server start`: the station reads the first frame of a line only once go-iec60870-5 has set its server up (`internal/line.Gate`). The serial servers of v0.19.0 start reading the line before they are complete, so a frame that already waits when the line comes up (a reset of the link sent as the TCP connection opens) raced with their setup and could stop the station.
+  - The serial stations (iec101ctl, iec102ctl, iec103ctl `server start`) log `link-up` after the reset of the link has been acknowledged (go-iec60870-5 v0.16.0, OnState off the link's reader).
+  - iec103ctl `server start`: a disturbance data order received before a reset of the link is dropped (go-iec60870-5 v0.16.0, IEC 60870-5-103 clause 7.4.1).
+  - iec101ctl client commands in balanced transmission: user data from the station that finds the tool's queue full is refused with data flow control, and the station repeats it (go-iec60870-5 v0.16.0).
+  - iec104ctl `client monitor --interrogate`: go-iec60870-5 v0.19.0 runs the start handler one call at a time. The monitor passes the handler's context to its general interrogation, which returns when it ends, so every connection is interrogated as before.
+- docs/iec102ctl/LIMITATIONS.md and docs/iec103ctl/LIMITATIONS.md name go-iec60870-5 v0.19.0; docs/iec104ctl/usage.md, docs/iec104ctl/server-config.md and SECURITY.md describe the admission share and the queued events over TLS.
+
+### Tests
+
+- `internal/iec104ctl/cmd.TestServerStartTLSWithoutClientCA`: the `listening` event over TLS without `--tls-client-ca`, with redundancy groups, with `--tls-client-ca` and without TLS.
+- `internal/iec104ctl/cmd.TestServerStartAdmissionShareOfOneAddress`: two connections of one address that wait in the TLS handshake hold the share of the default 16 sessions, and a third is closed at once. Fails with go-iec60870-5 v0.12.1. `TestServerStartSessionLimit` opens its connections one after the other, since 16 opened at once from one address exceed that share.
+- `TestFrameWaitingWhenTheLineComesUp` in `internal/iec101ctl/station` (unbalanced and balanced) and `internal/iec103ctl/station`: a reset that waits on the line when the station starts is acknowledged and the station goes on serving. Fails under `-race` without `line.Gate`.
+- `internal/iec101ctl/station.TestSendOnAFailedLineKeepsTheEvent`, `internal/line.TestGate`. The test stations of `internal/iec101ctl/cmd`, `internal/iec103ctl/cmd` and `e2e` that use the serial servers of go-iec60870-5 directly open their line with `line.Gate` too.
+
+---
+
 ## v0.14.1
 
 **Date:** 2026-12-01

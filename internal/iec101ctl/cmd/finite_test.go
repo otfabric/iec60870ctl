@@ -15,6 +15,7 @@ import (
 	"github.com/otfabric/go-iec60870-5/iec101/server"
 	"github.com/otfabric/iec60870ctl/internal/iec101ctl/config"
 	"github.com/otfabric/iec60870ctl/internal/iec101ctl/iec"
+	"github.com/otfabric/iec60870ctl/internal/line"
 )
 
 // floatPoints are the short floats of floatStation: NaN, the infinities and a finite value.
@@ -80,8 +81,10 @@ func floatStation(t *testing.T) []string {
 			if err != nil {
 				return
 			}
-			srv, err := server.New(c, server.Config{Params: l.Params, LinkAddr: l.Addr, Remote: l.Remote, CommonAddr: 1,
+			gate := line.NewGate(c) // the first frame is read once New has returned
+			srv, err := server.New(gate, server.Config{Params: l.Params, LinkAddr: l.Addr, Remote: l.Remote, CommonAddr: 1,
 				Handler: handler, NoEndOfInit: true})
+			gate.Open()
 			if err != nil {
 				_ = c.Close()
 				continue
