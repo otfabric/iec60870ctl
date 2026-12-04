@@ -48,7 +48,7 @@ Behaviour only, of iec104ctl `server start`, from go-iec60870-5 (its RELEASE.md 
 - `internal/iec104ctl/cmd.TestServerStartTLSWithoutClientCA`: the `listening` event over TLS without `--tls-client-ca`, with redundancy groups, with `--tls-client-ca` and without TLS.
 - `internal/iec104ctl/cmd.TestServerStartAdmissionShareOfOneAddress`: two connections of one address that wait in the TLS handshake hold the share of the default 16 sessions, and a third is closed at once. Fails with go-iec60870-5 v0.12.1. `TestServerStartSessionLimit` opens its connections one after the other, since 16 opened at once from one address exceed that share.
 - `TestFrameWaitingWhenTheLineComesUp` in `internal/iec101ctl/station` (unbalanced and balanced) and `internal/iec103ctl/station`: a reset that waits on the line when the station starts is acknowledged and the station goes on serving. Fails under `-race` without `line.Gate`.
-- `internal/iec101ctl/station.TestSendOnAFailedLineKeepsTheEvent`, `internal/line.TestGate`. The test stations of `internal/iec101ctl/cmd`, `internal/iec103ctl/cmd` and `e2e` that use the serial servers of go-iec60870-5 directly open their line with `line.Gate` too.
+- `internal/iec101ctl/station.TestSendOnAFailedLineKeepsTheEvent`, `internal/line.TestGate`. The test stations of `internal/iec101ctl/cmd`, `internal/iec103ctl/cmd` and `e2e` that use the serial servers of go-iec60870-5 directly open their line with `line.Gate` too. `e2e/iec101ctl.TestServerAgainstLibraryClient` waits for the station's events instead of reading its log once when the last request returns: the station logs a request after it has handled it, and with v0.19.0 the event could still be on its way.
 
 ---
 

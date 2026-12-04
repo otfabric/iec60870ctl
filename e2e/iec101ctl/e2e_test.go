@@ -386,9 +386,15 @@ func TestServerAgainstLibraryClient(t *testing.T) {
 			if err := c.ResetProcess(ctx, 1, asdu.ResetPendingEvents); err != nil {
 				t.Error(err)
 			}
+			// The station logs a request after it has answered it, and its log reaches this
+			// test through a pipe: the last events may come after the request returned.
 			for _, e := range []string{`"link-up"`, `"interrogation"`, `"command"`, `"clock"`, `"delay"`, `"test"`, `"reset"`} {
-				if !strings.Contains(events(), e) {
-					t.Errorf("no %s event:\n%s", e, events())
+				for !strings.Contains(events(), e) {
+					select {
+					case <-ctx.Done():
+						t.Fatalf("no %s event:\n%s", e, events())
+					case <-time.After(10 * time.Millisecond):
+					}
 				}
 			}
 		})
