@@ -144,4 +144,26 @@ func TestSendOnAFailedLineKeepsTheEvent(t *testing.T) {
 	if len(backlog) != 1 || backlog[0] != event {
 		t.Fatalf("backlog %v, want the event only", backlog)
 	}
+
+	// The next line takes it.
+	a2, b2 := net.Pipe()
+	defer func() { _ = a2.Close() }()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- st.ServeLine(ctx, b2, "next") }()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		st.mu.Lock()
+		cur, left := st.cur, len(st.backlog)
+		st.mu.Unlock()
+		if cur != nil && left == 0 && cur.Pending(server.Class1) == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the next line did not take the event: %d kept", left)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	<-done
 }
