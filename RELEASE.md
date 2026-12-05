@@ -5,6 +5,22 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.18.2
+
+**Date:** 2026-12-05
+**Previous release:** v0.18.1
+
+Built on go-iec60870-5 v0.23.0 (was v0.22.0). No command, flag, exit code or JSON field is added or changed in any of the four tools, and none of them behaves differently.
+
+### Changed
+
+- go-iec60870-5 v0.23.0 (was v0.22.0); its API is unchanged.
+  - The serial stations of iec101ctl, iec102ctl and iec103ctl now close their line on a goroutine of their own, waited for within the drain timeout. The tools' lines close promptly, so `Close` returns as before.
+  - The IEC 104 group behind iec104ctl's redundancy connections no longer makes its close wait for a switchover in progress. The tools never call `Switchover`.
+  - `Close` called from the Dialer or the Logger now returns at once. The tools do not call `Close` from either.
+
+---
+
 ## v0.18.1
 
 **Date:** 2026-12-05
