@@ -5,6 +5,34 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.17.0
+
+**Date:** 2026-12-05
+**Previous release:** v0.16.0
+
+`server start` of iec101ctl, iec102ctl and iec103ctl writes its events on a goroutine of its own and reports refused connections off the loop that accepts them. A stdout that does not keep up (a pipe whose reader stopped, a paused terminal) no longer stops the station: it keeps accepting, serving and refusing connections, and it stops within a bound. No command, flag or exit code is added or changed. iec104ctl is unchanged.
+
+### Breaking
+
+- **iec101ctl, iec102ctl, iec103ctl `server start`: events the output does not keep up with are dropped and counted.** Up to 1024 events wait for stdout. An event beyond that is dropped, and a new `log-dropped` event (`detail`: `"<n> events not written: the output did not keep up"`) is written before the next one. Before, every goroutine of the station (the accept loop, the line being served, the simulations) waited for stdout under one lock, so a stdout that took nothing stopped the station and kept `server start` from returning.
+- **`busy` events are reported by a goroutine of their own.** The loop that accepts connections no longer writes them; it queues them (64 at most), and a report beyond that is dropped and counted. A `busy` event whose `detail` is `"<n> refused connections and failed accepts not reported: the reports did not keep up"` then precedes the next report.
+- **Stopping is bounded.** When the server stops, it waits at most 5 s for the connection being served and those waiting for the line, then at most 5 s for the queued reports, then at most 2 s for the queued events. What does not end in time is abandoned and named:
+  - goroutines of the line, in the `detail` of `stopping` (`"<n> goroutines of the line did not stop within 5s and are abandoned"`);
+  - events, on stderr (`iecNNNctl: <n> events not written: the output did not keep up`).
+
+  Before, `server start` waited without bound.
+
+### Documentation
+
+- docs/iec101ctl, iec102ctl and iec103ctl json-output.md: the `log-dropped` event, the counted `busy` reports and the `detail` of `stopping`.
+
+### Tests
+
+- `TestC08LineServeBusyReporterBlocks` (internal/line): with the `busy` report blocked, a connection beyond those that wait for the line is still closed at once, and Serve returns within its bounds once stopped. Against v0.16.0 it fails: the accept loop waits in the report. `TestServeUnreportedAndAbandoned`: the reports dropped and the goroutines abandoned are counted. `TestServeWithoutReports`, `TestReportLoopCountsAtTheEnd`.
+- `TestC08BlockingEventLog` (iec101ctl, iec102ctl and iec103ctl station): with an event log that takes nothing, the station listens, serves one connection, refuses those that wait for the line, returns within its bounds once stopped, and names the events not written on stderr. Against v0.16.0 it fails: iec102ctl and iec103ctl do not get to listening, and iec101ctl refuses no connection. `TestEventLogReports`; `TestQueueDropsAndCounts` and `TestQueueCloseIsBounded` (internal/eventq).
+
+---
+
 ## v0.16.0
 
 **Date:** 2026-12-05
