@@ -721,3 +721,24 @@ func TestHostileMonitorCountBeforeDialReturns(t *testing.T) {
 	r.close()
 	leaks()
 }
+
+// A silent address whose answer becomes overdue ends the connection, and the station then
+// takes no new connection: the sweep reports the failed connect instead of counting the
+// rest of the range as not found.
+func TestHostileScanSweepReconnectRefused(t *testing.T) {
+	var once sync.Once
+	var r *rogue
+	r = startRogue(t, nil, func(_ *rogue, _ *rawPeer, a *asdu.ASDU) {
+		if a.Type == asdu.C_IC_NA_1 {
+			once.Do(func() { _ = r.ln.Close() }) // silent, and no new connection
+		}
+	})
+	defer r.close()
+	cfg := &config.ScanConfig{ConnConfig: r.conn(200 * time.Millisecond), Method: ScanSweep, Start: 10, End: 12}
+	res, err := within(t, 5*time.Second, "Scan", func() (*types.ScanResult, error) {
+		return Scan(context.Background(), cfg, nil, io.Discard)
+	})
+	if err == nil {
+		t.Fatalf("Scan: %+v, want the error of the new connection", res)
+	}
+}

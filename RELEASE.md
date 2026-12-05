@@ -7,27 +7,35 @@ repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
 ## v0.15.0
 
-**Date:** 2026-12-04
+**Date:** 2026-12-05
 **Previous release:** v0.14.1
 
-Built on go-iec60870-5 v0.19.0 (was v0.12.1), which takes up the fixes of four published advisories of go-iec60870-5 that affect v0.12.1. No command, flag, exit code or JSON field is added or changed in any of the four tools; the behaviour of iec104ctl `server start` changes as listed under Breaking.
+Built on go-iec60870-5 v0.20.0 (was v0.12.1), which takes up the fixes of five published advisories of go-iec60870-5 that affect v0.12.1. No command, flag, exit code or JSON field is added or changed in any of the four tools; the behaviour of iec104ctl `server start` changes as listed under Breaking.
 
 ### Security
 
-go-iec60870-5 v0.12.1 is affected by four published advisories, all fixed by v0.14.0. They concern the IEC 104 controlled station (`iec104/server`) and the IEC 62351-5 associations (`sec`), which iec104ctl `server start` uses, the associations also with `--secure` on the client commands:
+go-iec60870-5 v0.12.1 is affected by five published advisories. Four, fixed by v0.14.0, concern the IEC 104 controlled station (`iec104/server`) and the IEC 62351-5 associations (`sec`), which iec104ctl `server start` uses, the associations also with `--secure` on the client commands:
 
 - [GHSA-55r8-vgf5-ch24](https://github.com/otfabric/go-iec60870-5/security/advisories/GHSA-55r8-vgf5-ch24) (affected: <= 0.12.1, fixed in 0.13.0): the IEC 62351-5 random source and key store ran under the association lock.
 - [GHSA-hxxq-rvjq-7wr6](https://github.com/otfabric/go-iec60870-5/security/advisories/GHSA-hxxq-rvjq-7wr6) (affected: <= 0.13.0, fixed in 0.14.0): connections waited in the accept filter without a limit.
 - [GHSA-9hrj-6qxw-h95f](https://github.com/otfabric/go-iec60870-5/security/advisories/GHSA-9hrj-6qxw-h95f) (affected: <= 0.13.0, fixed in 0.14.0): an unauthenticated peer could hold the IEC 62351-5 association lock of a redundancy group.
 - [GHSA-6j69-qmjr-pfmg](https://github.com/otfabric/go-iec60870-5/security/advisories/GHSA-6j69-qmjr-pfmg) (affected: <= 0.13.0, fixed in 0.14.0): with IEC 62351-5 security, an unauthenticated connection could take the default event stream from authenticated stations.
+- [GHSA-j57v-3rf2-5hmg](https://github.com/otfabric/go-iec60870-5/security/advisories/GHSA-j57v-3rf2-5hmg) (affected: <= 0.19.0, fixed in 0.20.0): in the IEC 101, IEC 103 and IEC 104 clients, an answer that arrived after its request had ended could be taken as the answer to a later request of the same kind. It concerns the client commands of iec101ctl, iec103ctl and iec104ctl.
 
 ### Breaking
 
-Behaviour only, of iec104ctl `server start`, from go-iec60870-5 (its RELEASE.md and docs/upgrading.md, v0.13.0 to v0.19.0):
+Behaviour only, from go-iec60870-5 (its RELEASE.md and docs/upgrading.md, v0.13.0 to v0.20.0). Of iec104ctl `server start`:
 
 - **Over TLS, only a connection with a verified client certificate receives the queued events or takes a redundancy group over** (go-iec60870-5 v0.15.0). Without `--tls-client-ca` the station verifies no client certificate, so no connection receives them: they wait, and once the event queue is full the oldest is dropped. The `listening` event now says so in its `detail` (`TLS without --tls-client-ca: no connection receives the queued events`, with `or takes a redundancy group over` when the station has groups). Measured values the simulation sends without queueing them, and interrogations, are not affected. What to do: give `--tls-client-ca` and client certificates to the controlling stations. There is no flag to restore the earlier behaviour.
 - **With `--secure` and without redundancy groups, the queued events go only to a connection that has associated** (go-iec60870-5 v0.14.0, GHSA-6j69-qmjr-pfmg). A STARTDT alone no longer takes them; the controlling station that started last among those that have associated receives them. Declared redundancy groups and stations without `--secure` are unchanged.
 - **Admission of connections** (go-iec60870-5 v0.13.0 and v0.14.0, GHSA-hxxq-rvjq-7wr6). A connection counts against `--max-sessions` from the moment it is accepted, before `--allow` is checked, and at most 64 connections are being admitted (in the TLS handshake, for one) at once. One source, an IPv4 address or an IPv6 /64 prefix, holds at most an eighth of the smaller of the two limits, at least one: 2 with the default 16 sessions, 1 below 16, 8 with `--max-sessions 0`. A connection beyond a limit is closed at once, before `--allow` is checked, so it is not logged as a `refused` event. Connections of one address opened at the same moment (controlling stations behind a NAT gateway, a test that opens many at once) may find one closed while the others are still being admitted, over TLS in particular: open them one after the other, or connect again.
+
+Of the client commands of iec101ctl, iec103ctl and iec104ctl (go-iec60870-5 v0.20.0, GHSA-j57v-3rf2-5hmg):
+
+- **A request whose answer has not come stays registered until the answer, the abandon timeout or the end of the command.** Within one run, a later request whose answer could not be told apart from it (same type and object, same or broadcast common address) fails with the error code `request_busy` (the error wraps `ErrPending`) instead of taking the earlier answer. Each command run is a new client, so a run that follows a timed-out one is not affected. What to do: when a command times out, read the state of the process before repeating it.
+- **iec104ctl client commands: an answer that is overdue ends the connection.** When a request that ended without its answer is still unanswered after the abandon timeout, the connection ends with the error code `connection_lost` (the error wraps `ErrAnswerOverdue`). `client monitor` connects again as after any lost connection.
+- **iec104ctl `scan --method sweep` connects again after an address that does not answer.** Once the interrogation of a silent address is overdue the library ends the connection; the sweep counts the address as not found, connects again and goes on with the next one, so a sweep over silent addresses takes a connection per such address. Stations that answer "unknown common address" (cause 46), as the standard asks, are not affected.
+- **Command confirmations are compared on the command state and the select/execute bit as well**: a station that confirms a different state or the other phase no longer completes the command.
 
 ### Fixed
 
@@ -35,13 +43,13 @@ Behaviour only, of iec104ctl `server start`, from go-iec60870-5 (its RELEASE.md 
 
 ### Changed
 
-- Built on go-iec60870-5 v0.19.0 (was v0.12.1) (go-iec60870-5 RELEASE.md, v0.13.0 to v0.19.0). The API changes are additions, none of which the tools use. Besides the changes above:
+- Built on go-iec60870-5 v0.20.0 (was v0.12.1) (go-iec60870-5 RELEASE.md, v0.13.0 to v0.20.0). The API changes are additions, none of which the tools use. Besides the changes above:
   - iec101ctl and iec103ctl `server start`: the station reads the first frame of a line only once go-iec60870-5 has set its server up (`internal/line.Gate`). The serial servers of v0.19.0 start reading the line before they are complete, so a frame that already waits when the line comes up (a reset of the link sent as the TCP connection opens) raced with their setup and could stop the station.
   - The serial stations (iec101ctl, iec102ctl, iec103ctl `server start`) log `link-up` after the reset of the link has been acknowledged (go-iec60870-5 v0.16.0, OnState off the link's reader).
   - iec103ctl `server start`: a disturbance data order received before a reset of the link is dropped (go-iec60870-5 v0.16.0, IEC 60870-5-103 clause 7.4.1).
   - iec101ctl client commands in balanced transmission: user data from the station that finds the tool's queue full is refused with data flow control, and the station repeats it (go-iec60870-5 v0.16.0).
   - iec104ctl `client monitor --interrogate`: go-iec60870-5 v0.19.0 runs the start handler one call at a time. The monitor passes the handler's context to its general interrogation, which returns when it ends, so every connection is interrogated as before.
-- docs/iec102ctl/LIMITATIONS.md and docs/iec103ctl/LIMITATIONS.md name go-iec60870-5 v0.19.0; docs/iec104ctl/usage.md, docs/iec104ctl/server-config.md and SECURITY.md describe the admission share and the queued events over TLS.
+- docs/iec102ctl/LIMITATIONS.md and docs/iec103ctl/LIMITATIONS.md name go-iec60870-5 v0.20.0; docs/iec104ctl/usage.md, docs/iec104ctl/server-config.md and SECURITY.md describe the admission share and the queued events over TLS.
 
 ### Tests
 

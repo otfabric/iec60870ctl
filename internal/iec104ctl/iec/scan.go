@@ -189,6 +189,7 @@ func scanSweep(ctx context.Context, cfg *config.ScanConfig, trace, progress io.W
 	begin := time.Now()
 	res := &types.ScanResult{Target: s.Target.String(), Method: ScanSweep, Stations: []types.ScanStation{}}
 	delay := time.Duration(cfg.Delay) * time.Millisecond
+	silent := false // an address of this connection did not answer
 	for v := uint32(cfg.Start); v <= uint32(cfg.End); v++ {
 		ca := asdu.CommonAddr(v & 0xFFFF)
 		if v != uint32(cfg.Start) && delay > 0 {
@@ -200,6 +201,20 @@ func scanSweep(ctx context.Context, cfg *config.ScanConfig, trace, progress io.W
 		}
 		res.Probed++
 		data, err := s.Interrogate(ctx, ca, asdu.QOIStation)
+		if silent && Fatal(err) && ctx.Err() == nil {
+			// An earlier address did not answer, and once its answer was overdue
+			// go-iec60870-5 ended the connection (v0.20.0, iec104.ErrAnswerOverdue):
+			// a late answer cannot be taken for another address. Connect again and
+			// probe this address on the new connection.
+			silent = false
+			_ = s.Close()
+			ns, derr := Dial(ctx, &cfg.ConnConfig, trace)
+			if derr != nil {
+				return nil, derr
+			}
+			s = ns
+			data, err = s.Interrogate(ctx, ca, asdu.QOIStation)
+		}
 		var st types.ScanStation
 		var neg *iec104.NegativeError
 		switch {
@@ -218,7 +233,8 @@ func scanSweep(ctx context.Context, cfg *config.ScanConfig, trace, progress io.W
 		case Fatal(err):
 			return nil, WrapError(err)
 		default:
-			continue // no answer in time: nothing there
+			silent = true // no answer in time: nothing there
+			continue
 		}
 		res.Stations = append(res.Stations, st)
 		if progress != nil {
