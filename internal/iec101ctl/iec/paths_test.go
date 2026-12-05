@@ -283,9 +283,13 @@ func TestMonitorOpensTheLineAgain(t *testing.T) {
 		switch link.Control(f.Control).Func() {
 		case link.FuncResetLink:
 			ups.Add(1)
-		case link.FuncRequestClass2:
+		case link.FuncUserDataConf:
 			if ups.Load() < 3 {
-				return nil, io.EOF // the first two lines close after the link came up
+				// The first two lines close at the general interrogation, which the
+				// monitor sends only once Dial has returned: the monitor, not Dial,
+				// meets the loss. A loss at the first poll could come before the
+				// client told "link up", and Dial would open the line again itself.
+				return nil, io.EOF
 			}
 		}
 		return proper(c, f), nil
@@ -294,10 +298,9 @@ func TestMonitorOpensTheLineAgain(t *testing.T) {
 	sum, err := within(t, 5*time.Second, "monitor", func() (MonitorSummary, error) {
 		return Monitor(context.Background(), &cfg, io.Discard, func(*types.Point) error { return nil })
 	})
-	// Three lines came up. The second loss may be met inside Dial, which opens a TCP line
-	// that closes before it returns again itself (busy line), so the monitor itself opens
-	// the line again at least once.
-	if err != nil || sum.Reopens < 1 || sum.LinkUps < 3 || ups.Load() < 3 {
+	// Three lines came up, and the monitor opened the line again after each of the two
+	// losses.
+	if err != nil || sum.Reopens < 2 || sum.LinkUps < 3 || ups.Load() < 3 {
 		t.Fatalf("monitor: %+v, %v", sum, err)
 	}
 	if s := sum.String(); s == "" {
