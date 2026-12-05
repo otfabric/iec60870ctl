@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	serial "github.com/otfabric/go-serial"
@@ -199,6 +200,40 @@ const (
 	acceptPauseMax = time.Second
 )
 
+// JoinTimeout bounds how long Serve waits, once it stops accepting, for the connection
+// being served and the connections that wait for the line, and then for the reports still
+// queued. A variable for the tests.
+var JoinTimeout = 5 * time.Second
+
+// reportQueue is how many refused connections and failed accepts wait to be reported.
+const reportQueue = 64
+
+// Option configures Serve.
+type Option func(*serveOptions)
+
+type serveOptions struct {
+	unreported func(n int64)
+	abandoned  func(n int)
+}
+
+// WithUnreported is told the number of refused connections and failed accepts that were
+// not reported, because the reports did not keep up; it is called before the next report,
+// or when Serve stops.
+func WithUnreported(f func(n int64)) Option { return func(o *serveOptions) { o.unreported = f } }
+
+// WithAbandoned is told, before Serve returns, how many of its goroutines (the connection
+// being served, those that wait for the line, the reporter) did not end within
+// JoinTimeout; Serve returns without them.
+func WithAbandoned(f func(n int)) Option { return func(o *serveOptions) { o.abandoned = f } }
+
+// report is a refused connection (remote) or a failed accept (err), and the number of
+// reports dropped just before it.
+type report struct {
+	remote  string
+	err     error
+	dropped int64
+}
+
 // Serve accepts connections on l and runs handle for one at a time, as a serial line has
 // one controlling station: a connection that arrives while one is served waits up to
 // BusyGrace for it to end, and is then closed and reported to busy (which may be nil). At
@@ -206,19 +241,71 @@ const (
 //
 // An accept that fails while l is open (the process has no file descriptor left, a peer
 // reset its connection before it was accepted) is reported to failed (which may be nil),
-// and Serve accepts again after a pause that grows from 5 ms to 1 s. Serve returns when ctx
-// ends or l is closed, after the connection being served has ended; it closes l.
-func Serve(ctx context.Context, l net.Listener, handle func(ctx context.Context, c Conn), busy func(remote string), failed func(err error)) error {
+// and Serve accepts again after a pause that grows from 5 ms to 1 s.
+//
+// busy and failed run on a goroutine of their own, never on the accept loop: a report
+// that finds reportQueue reports waiting is dropped and counted (WithUnreported). Serve
+// returns when ctx ends or l is closed, after the connection being served has ended and
+// the reports were delivered, waiting for each at most JoinTimeout (WithAbandoned); it
+// closes l.
+func Serve(ctx context.Context, l net.Listener, handle func(ctx context.Context, c Conn), busy func(remote string), failed func(err error), opts ...Option) error {
+	var o serveOptions
+	for _, f := range opts {
+		f(&o)
+	}
 	// free holds one token while no connection is served.
 	free := make(chan struct{}, 1)
 	free <- struct{}{}
 	// waiting holds one token for each connection that waits for the line.
 	waiting := make(chan struct{}, MaxWaiting)
-	var wg sync.WaitGroup
+	var (
+		wg      sync.WaitGroup
+		active  atomic.Int32 // the goroutines of wg that have not ended
+		pending atomic.Int64 // reports dropped since the last one queued
+	)
+	// The reporter runs only when there is something to report to.
+	var reports chan report
+	stopReports, reporterDone := make(chan struct{}), make(chan struct{})
+	if busy != nil || failed != nil {
+		reports = make(chan report, reportQueue)
+		go reportLoop(reports, stopReports, reporterDone, busy, failed, o.unreported, &pending)
+	} else {
+		close(reporterDone)
+	}
+	notify := func(r report) {
+		if reports == nil {
+			return
+		}
+		r.dropped = pending.Swap(0)
+		select {
+		case reports <- r:
+		default:
+			pending.Add(r.dropped + 1)
+		}
+	}
 	stop := context.AfterFunc(ctx, func() { _ = l.Close() })
-	defer stop()
-	defer wg.Wait()
-	defer func() { _ = l.Close() }()
+	defer func() {
+		_ = l.Close()
+		stop()
+		// Wait for the goroutines of the connections, then for the reports, each at most
+		// JoinTimeout.
+		joined := make(chan struct{})
+		go func() {
+			wg.Wait()
+			close(joined)
+		}()
+		abandoned := 0
+		if !waitFor(joined, JoinTimeout) {
+			abandoned = int(active.Load())
+		}
+		close(stopReports)
+		if !waitFor(reporterDone, JoinTimeout) {
+			abandoned++
+		}
+		if abandoned > 0 && o.abandoned != nil {
+			o.abandoned(abandoned)
+		}
+	}()
 	var pause time.Duration
 	for {
 		nc, err := l.Accept()
@@ -229,9 +316,7 @@ func Serve(ctx context.Context, l net.Listener, handle func(ctx context.Context,
 			if errors.Is(err, net.ErrClosed) {
 				return err
 			}
-			if failed != nil {
-				failed(err)
-			}
+			notify(report{err: err})
 			pause = min(max(2*pause, acceptPauseMin), acceptPauseMax)
 			t := time.NewTimer(pause)
 			select {
@@ -248,14 +333,14 @@ func Serve(ctx context.Context, l net.Listener, handle func(ctx context.Context,
 		case waiting <- struct{}{}:
 		default:
 			_ = nc.Close()
-			if busy != nil {
-				busy(remote)
-			}
+			notify(report{remote: remote})
 			continue
 		}
 		wg.Add(1)
+		active.Add(1)
 		go func() {
 			defer wg.Done()
+			defer active.Add(-1)
 			wait := time.NewTimer(BusyGrace)
 			defer wait.Stop()
 			select {
@@ -264,9 +349,7 @@ func Serve(ctx context.Context, l net.Listener, handle func(ctx context.Context,
 			case <-wait.C:
 				<-waiting
 				_ = nc.Close()
-				if busy != nil {
-					busy(remote)
-				}
+				notify(report{remote: remote})
 				return
 			case <-ctx.Done():
 				<-waiting
@@ -281,5 +364,53 @@ func Serve(ctx context.Context, l net.Listener, handle func(ctx context.Context,
 			defer closeOnEnd()
 			handle(cctx, Conn{ReadWriteCloser: nc, Remote: remote})
 		}()
+	}
+}
+
+// reportLoop runs busy and failed for the reports, and unreported for the reports dropped
+// before them, until stop is closed; then it reports what is queued and what was dropped
+// after it, and closes done.
+func reportLoop(reports <-chan report, stop <-chan struct{}, done chan<- struct{}, busy func(string), failed func(error), unreported func(int64), pending *atomic.Int64) {
+	defer close(done)
+	deliver := func(r report) {
+		if r.dropped > 0 && unreported != nil {
+			unreported(r.dropped)
+		}
+		switch {
+		case r.err != nil && failed != nil:
+			failed(r.err)
+		case r.err == nil && busy != nil:
+			busy(r.remote)
+		}
+	}
+	for {
+		select {
+		case r := <-reports:
+			deliver(r)
+		case <-stop:
+			for {
+				select {
+				case r := <-reports:
+					deliver(r)
+				default:
+					if n := pending.Swap(0); n > 0 && unreported != nil {
+						unreported(n)
+					}
+					return
+				}
+			}
+		}
+	}
+}
+
+// waitFor waits at most d for ch to be closed, and reports whether it was.
+func waitFor(ch <-chan struct{}, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ch:
+		return true
+	case <-t.C:
+		return false
 	}
 }

@@ -542,7 +542,7 @@ type ServerEvent struct {
 	Timestamp string `json:"timestamp"`
 	// Event is "listening", "connected", "busy", "link-up", "link-down", "disconnected",
 	// "interrogation", "counter-interrogation", "read", "command", "parameter", "clock", "delay", "reset",
-	// "test", "refused" or "stopping".
+	// "test", "refused", "log-dropped" or "stopping".
 	Event  string `json:"event"`
 	Remote string `json:"remote,omitempty"`
 	// CommonAddr and IOA name what the event is about, where it concerns an object.

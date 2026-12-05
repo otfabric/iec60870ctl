@@ -72,7 +72,7 @@ A period that the meter split over several ASDUs is joined into one.
 |---------|------|
 | `listening` | once, when the meter accepts lines (`remote`: the address; `detail`: the model's name and addresses) |
 | `connected`, `disconnected` | a TCP connection |
-| `busy` | a connection that arrived while a line was served: closed after waiting up to half a second for that line to end, or at once while four connections wait; also an accept that failed (`detail` names the error), after which the server accepts again |
+| `busy` | a connection that arrived while a line was served: closed after waiting up to half a second for that line to end, or at once while four connections wait; also an accept that failed (`detail` names the error), after which the server accepts again. The reports of `busy` run on a goroutine of their own; while 64 wait, a further one is dropped and counted, and a `busy` event whose `detail` reads `"<n> refused connections and failed accepts not reported: the reports did not keep up"` precedes the next. |
 | `link-up` | the controlling station reset the link |
 | `request` | an ASDU in control direction (`type`, `ca`, `record`, `cot`; `detail`: the range or period read) |
 | `login` | C_AC_NA_2 (`detail`: `"access key accepted"` or `"access key refused"`) |
@@ -81,7 +81,8 @@ A period that the meter split over several ASDUs is joined into one.
 | `refused` | a request mirrored with a cause of refusal or the P/N bit (`cot`, `detail`: the cause) |
 | `warning` | an answer that could not be queued (`type`, `ca`, `record` of the request; `detail`: why; the request ends without its termination), or a warning of go-iec60870-5's server, such as an ASDU it could not decode (`detail`) |
 | `error` | an error of go-iec60870-5's server (`detail`) |
-| `stopping` | once, when the server stops |
+| `log-dropped` | events the output did not keep up with: up to 1024 events wait for stdout; one beyond that is dropped and counted, and this event (`detail`: `"<n> events not written: the output did not keep up"`) precedes the next one written. When the server stops it waits at most 2 s for the events still queued; stderr then names the events not written (`iec102ctl: <n> events not written: the output did not keep up`) |
+| `stopping` | once, when the server stops; `detail` only when goroutines of the line did not end within 5 s of the stop (`"<n> goroutines of the line did not stop within 5s and are abandoned"`) |
 
 ## Streams and stderr
 

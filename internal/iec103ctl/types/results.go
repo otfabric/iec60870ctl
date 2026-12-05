@@ -238,7 +238,7 @@ type ServerEvent struct {
 	Timestamp string `json:"timestamp"`
 	// Event is "listening", "connected", "disconnected", "busy", "link", "interrogation",
 	// "clock-sync", "command", "generic-read", "generic-write", "generic-interrogation",
-	// "disturbance-transmitted", "spontaneous" or "stopping".
+	// "disturbance-transmitted", "spontaneous", "log-dropped" or "stopping".
 	Event  string `json:"event"`
 	Remote string `json:"remote,omitempty"`
 	// Fun and Inf name the object of a command or an event.
