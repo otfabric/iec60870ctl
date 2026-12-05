@@ -5,6 +5,24 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.18.1
+
+**Date:** 2026-12-05
+**Previous release:** v0.18.0
+
+Built on go-iec60870-5 v0.22.0 (was v0.21.0), which fixes two published advisories of go-iec60870-5 that affect v0.21.0. No command, flag, exit code or JSON field is added or changed in any of the four tools, and none of them behaves differently.
+
+### Security
+
+- [GHSA-q9h3-7c6h-48j2](https://github.com/otfabric/go-iec60870-5/security/advisories/GHSA-q9h3-7c6h-48j2) (affected: >= 0.1.0, <= 0.21.0, fixed in 0.22.0): in the IEC 101 client, a link refusal that arrived late could be taken as the answer to a later command that the station had executed, so that repeating the command executed it again. It concerns the client commands of iec101ctl. iec101ctl sends each command once and reports a link refusal with the error code `link_refused` (exit 6), before and after the fix: `internal/iec101ctl/iec/errors.go` classifies it by the link error, and `client read` over a list of addresses and `client scan` stop at it.
+- [GHSA-8wvf-37vh-r8x3](https://github.com/otfabric/go-iec60870-5/security/advisories/GHSA-8wvf-37vh-r8x3) (affected: >= 0.13.0, <= 0.21.0, fixed in 0.22.0): in the IEC 62351-5 associations (`sec`), an `OnEvent` callback that ended its goroutine left the session key changes of the association refused until a restart. iec104ctl sets `OnEvent` for `server start` and for `--secure` on the client commands (`internal/iec104ctl/station/security.go`, `internal/iec104ctl/iec/security.go`); neither ends its goroutine, so the tools did not reach this case.
+
+### Changed
+
+- go-iec60870-5 v0.22.0 (was v0.21.0). Its API changes are additions, none of which the tools use. `Close` of its clients, servers and groups now waits for the application's callbacks at most 5 s; the callbacks of the simulated stations (iec103ctl and iec104ctl `server start`) and of the client commands return promptly, so `Close` returns as before. The IEC 101 client now holds a request whose frame a link response refused until its answer or the abandon timeout; each iec101ctl command is a new client that sends the request once, so what it reports is unchanged.
+
+---
+
 ## v0.18.0
 
 **Date:** 2026-12-05
