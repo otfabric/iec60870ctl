@@ -5,6 +5,26 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.18.0
+
+**Date:** 2026-12-05
+**Previous release:** v0.17.0
+
+go-iec60870-5 v0.20.0 → v0.21.0, which includes v0.20.1. iec101ctl reports one case of a lost link differently; iec102ctl, iec103ctl and iec104ctl behave as before. No command, flag or code is added.
+
+### Breaking
+
+- **iec101ctl: a request whose user data was still waiting for the link when the link went down ends at once with `link_down` (exit 4).** Before, it waited until `--timeout` and ended with `request_timeout` (exit 5), although it was never sent. go-iec60870-5 v0.21.0 now returns `iec101.ErrLinkDown` for it, which `internal/iec101ctl/iec/errors.go` maps to `link_down`.
+  - The read of a list of object addresses (`client read`) and the scan of common addresses (`client scan`) stop at that error, as they already did for every other `link_down`. Before, they reported a timeout and went on to the next item.
+  - A request whose frame went out but whose link exchange failed still ends with `link_timeout` (exit 5): errors.go checks `link.ErrTimeout` before `ErrLinkDown`.
+  - Scripts that treat exit 5 as "the link went away" should accept exit 4 (`link_down`) too.
+
+### Changed
+
+- go-iec60870-5 v0.21.0. The IEC 101 client keeps a request whose link exchange failed after its frame went out until its answer or the abandon timeout, because the station may have taken it. A one-shot command does not send the same request again, so this does not change what a command reports. go-iec60870-5 v0.20.1 makes `Connect` of the IEC 104 client return without waiting for the application's state handler when it fails after the link is up, and makes a frame that arrives while the serial servers start no longer stop the station.
+
+---
+
 ## v0.17.0
 
 **Date:** 2026-12-05
