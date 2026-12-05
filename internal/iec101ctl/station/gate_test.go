@@ -97,7 +97,8 @@ func TestFrameWaitingWhenTheLineComesUp(t *testing.T) {
 			cancel()
 			_ = a.Close()
 			select {
-			case <-done:
+			case err := <-done:
+				t.Logf("the station stopped: %v", err) // after cancel; its error is not under test
 			case <-time.After(2 * time.Second):
 				t.Fatal("the station did not stop within 2 s")
 			}
@@ -165,5 +166,6 @@ func TestSendOnAFailedLineKeepsTheEvent(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	cancel()
-	<-done
+	stopErr := <-done
+	t.Logf("the station stopped: %v", stopErr) // after cancel; its error is not under test
 }

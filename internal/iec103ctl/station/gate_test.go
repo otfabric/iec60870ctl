@@ -57,7 +57,8 @@ func TestFrameWaitingWhenTheLineComesUp(t *testing.T) {
 	cancel()
 	_ = a.Close()
 	select {
-	case <-done:
+	case err := <-done:
+		t.Logf("the device stopped: %v", err) // after cancel; its error is not under test
 	case <-time.After(2 * time.Second):
 		t.Fatal("the device did not stop within 2 s")
 	}
