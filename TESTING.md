@@ -18,7 +18,7 @@ independent implementations come as published container images.
 (set in CI) turns a missing image or Docker into a failure instead of a skip; the image of
 each reference can be overridden with `IEC10x_INTEROP_<NAME>_IMAGE`.
 
-## Interop references (iec60870-5-interop v0.5.0)
+## Interop references (iec60870-5-interop v0.7.0)
 
 | Tool | Reference servers (our client) | Reference clients (our server) |
 |------|-------------------------------|--------------------------------|

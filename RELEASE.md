@@ -5,6 +5,20 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.18.3
+
+**Date:** 2026-12-09
+**Previous release:** v0.18.2
+
+Built on go-iec60870-5 v0.23.1 (was v0.23.0). No command, flag, exit code or JSON field is added or changed in any of the four tools, and none of them behaves differently.
+
+### Changed
+
+- go-iec60870-5 v0.23.1 (was v0.23.0); its API and code are unchanged. It moves its own interop suites to the iec60870-5-interop v0.7.0 images.
+- The interop suites of the four tools (`make interop`) move to the reference images of iec60870-5-interop v0.7.0 (was v0.5.0), pinned by digest in `interop/<tool>/`; `interopRelease` of the iec104ctl suite follows. The copied harness tables (`testdata/cases.tsv`, `known-bugs.tsv`, `known-bugs-consumer.tsv`) are refreshed from v0.7.0: the ARIEC103 and digitalpetri known bugs name the new upstream versions (ARIEC103 v1.2.31-5-g41c4280, digitalpetri/iec60870 `97e2c38`), and go-iecp5 is v0.5.0. Harness v0.7.0 marks vitusdong as not a standard oracle for most IEC 103 procedures; a pass or a known bug against it is evidence of interoperability with vitusdong only.
+
+---
+
 ## v0.18.2
 
 **Date:** 2026-12-05
