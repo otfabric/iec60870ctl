@@ -5,6 +5,19 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.18.4
+
+**Date:** 2026-12-12
+**Previous release:** v0.18.3
+
+No command or flag is added or changed.
+
+### Changed
+
+- Built on go-serial v0.7.0 (was v0.6.0) (go-serial RELEASE.md, v0.7.0). This reaches the serial links of iec101ctl, iec102ctl and iec103ctl. go-serial v0.7.0 is additive, and the tools open the port with go-serial's defaults (no flow control), so a serial link behaves as before. On Linux, opening the port also reads the driver's error counters once (`TIOCGICOUNT`), ignoring a port that keeps none.
+
+---
+
 ## v0.18.3
 
 **Date:** 2026-12-09
