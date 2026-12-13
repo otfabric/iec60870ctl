@@ -23,6 +23,17 @@ No command or flag is added or changed.
   a suite, shows without a pull request. Its header names the pinned harness release
   (iec60870-5-interop v0.7.0, as go-iec60870-5 v0.23.1).
 
+### Fixed
+
+- `server start` of every standard no longer crashes on a station model that makes the
+  YAML decoder panic (gopkg.in/yaml.v3 v3.0.1 with a merge key `<<` next to a key that
+  is a sequence, such as `{[]: 0, <<: {}}`); the model is refused with an error. Found by
+  the iec102ctl FuzzModel run in CI; the four model parsers share the guard
+  (`internal/yamlsafe`), each has a regression test, and the input is in the fuzz corpus.
+- The IEC 101 station test of non-finite set points waits for the last command event,
+  which the station records after it has sent the confirmation (failed once under -race
+  in CI: 9 events, want 10).
+
 ---
 
 ## v0.18.4
