@@ -1,16 +1,21 @@
 # Called by pr.yml on every pull request that is not documentation only;
-# dispatch it to run it on a branch without a pull request.
+# dispatch it to run it on a branch without a pull request. It also runs
+# weekly on main (the extended tier on a schedule, CI-006): a pinned image
+# that can no longer be pulled, or a runner change that breaks a suite,
+# shows without waiting for a pull request.
 name: Interop
 run-name: "Interop (${{ github.event_name }}) on ${{ github.ref_name }} by @${{ github.actor }}"
 
 # Runs each built tool against the reference implementations published by
-# otfabric/iec60870-5-interop v0.5.0, as client and as server. The images are pinned by
+# otfabric/iec60870-5-interop v0.7.0, as client and as server. The images are pinned by
 # digest in interop/<tool>/ (the digests of the release's manifest.json, the same as
-# go-iec60870-5 v0.5.2); nothing of iec60870-5-interop is cloned or built here.
+# go-iec60870-5 v0.23.1); nothing of iec60870-5-interop is cloned or built here.
 
 on:
   workflow_call:
   workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * 1"
 
 permissions:
   contents: read

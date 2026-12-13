@@ -5,6 +5,26 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.18.5
+
+**Date:** 2026-12-13
+**Previous release:** v0.18.4
+
+No command or flag is added or changed.
+
+### Changed
+
+- otfabric/engineering policy 1.11 (was 1.9): `.otfabric/policy.yaml`, the Docs workflow
+  (`otfabric-policy` v1.11.2) and AGENTS.md. Policy 1.10 (ADR-0021) and 1.11 (OBS-R03,
+  n/a for the cli profile) add nothing else that applies to a cli; the checker reports
+  every static rule passing.
+- The Interop workflow also runs weekly on main (CI-006: the extended tier on a schedule),
+  so a pinned reference image that can no longer be pulled, or a runner change that breaks
+  a suite, shows without a pull request. Its header names the pinned harness release
+  (iec60870-5-interop v0.7.0, as go-iec60870-5 v0.23.1).
+
+---
+
 ## v0.18.4
 
 **Date:** 2026-12-12
