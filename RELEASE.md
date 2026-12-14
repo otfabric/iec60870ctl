@@ -5,6 +5,37 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.18.5
+
+**Date:** 2026-12-13
+**Previous release:** v0.18.4
+
+No command or flag is added or changed.
+
+### Changed
+
+- otfabric/engineering policy 1.11 (was 1.9): `.otfabric/policy.yaml`, the Docs workflow
+  (`otfabric-policy` v1.11.2) and AGENTS.md. Policy 1.10 (ADR-0021) and 1.11 (OBS-R03,
+  n/a for the cli profile) add nothing else that applies to a cli; the checker reports
+  every static rule passing.
+- The Interop workflow also runs weekly on main (CI-006: the extended tier on a schedule),
+  so a pinned reference image that can no longer be pulled, or a runner change that breaks
+  a suite, shows without a pull request. Its header names the pinned harness release
+  (iec60870-5-interop v0.7.0, as go-iec60870-5 v0.23.1).
+
+### Fixed
+
+- `server start` of every standard no longer crashes on a station model that makes the
+  YAML decoder panic (gopkg.in/yaml.v3 v3.0.1 with a merge key `<<` next to a key that
+  is a sequence, such as `{[]: 0, <<: {}}`); the model is refused with an error. Found by
+  the iec102ctl FuzzModel run in CI; the four model parsers share the guard
+  (`internal/yamlsafe`), each has a regression test, and the input is in the fuzz corpus.
+- The IEC 101 station test of non-finite set points waits for the last command event,
+  which the station records after it has sent the confirmation (failed once under -race
+  in CI: 9 events, want 10).
+
+---
+
 ## v0.18.4
 
 **Date:** 2026-12-12

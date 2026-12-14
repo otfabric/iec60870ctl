@@ -20,6 +20,8 @@ import (
 
 	"github.com/otfabric/go-iec60870-5/asdu"
 	"gopkg.in/yaml.v3"
+
+	"github.com/otfabric/iec60870ctl/internal/yamlsafe"
 )
 
 // Duration is a time.Duration that is written as a string ("5s", "500ms") in a model.
@@ -189,7 +191,7 @@ func Parse(data []byte) (*Model, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	var m Model
-	if err := dec.Decode(&m); err != nil {
+	if err := yamlsafe.Decode(dec, &m); err != nil {
 		if errors.Is(err, io.EOF) {
 			return nil, errors.New("the model is empty")
 		}

@@ -7,9 +7,11 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/otfabric/go-iec60870-5/asdu"
 	"github.com/otfabric/iec60870ctl/internal/iec101ctl/config"
+	"github.com/otfabric/iec60870ctl/internal/iec101ctl/types"
 )
 
 const setPointModel = `
@@ -51,8 +53,23 @@ func TestStationRefusesNonFiniteSetPoint(t *testing.T) {
 			t.Errorf("point %d is %v after the refused set points, want %v", ioa, v, want)
 		}
 	}
+	// The station records the command event after it has sent the confirmation, so
+	// the last one may come after the client has its answer.
+	var events []types.ServerEvent
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		events = r.events()
+		n := 0
+		for _, e := range events {
+			if e.Event == "command" {
+				n++
+			}
+		}
+		if n >= 10 || time.Now().After(deadline) {
+			break
+		}
+	}
 	refused := 0
-	for _, e := range r.events() {
+	for _, e := range events {
 		if e.Event != "command" {
 			continue
 		}

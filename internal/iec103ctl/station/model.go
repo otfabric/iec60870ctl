@@ -22,6 +22,8 @@ import (
 
 	"github.com/otfabric/go-iec60870-5/iec103"
 	"gopkg.in/yaml.v3"
+
+	"github.com/otfabric/iec60870ctl/internal/yamlsafe"
 )
 
 // MaxModelSize bounds a model file.
@@ -194,7 +196,7 @@ func Parse(data []byte, asJSON bool) (*Model, error) {
 	} else {
 		dec := yaml.NewDecoder(bytes.NewReader(data))
 		dec.KnownFields(true)
-		if err := dec.Decode(&m); err != nil {
+		if err := yamlsafe.Decode(dec, &m); err != nil {
 			return nil, fmt.Errorf("model: %w", err)
 		}
 	}
