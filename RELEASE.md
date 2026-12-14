@@ -5,6 +5,32 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.18.6
+
+**Date:** 2026-12-14
+**Previous release:** v0.18.5
+
+No command or flag is added or changed.
+
+### Changed
+
+- go-iec60870-5 v0.24.2 (was v0.23.1); its interop pin is still iec60870-5-interop
+  v0.7.0, so the reference images and the Interop workflow are unchanged.
+
+### Fixed
+
+From go-iec60870-5:
+
+- iec101ctl and iec103ctl, client: waiting for the link no longer fails with the
+  transport error when the link came up and then dropped, or the line failed, before the
+  wait noticed (v0.24.1: `WaitUp` returns once `OnState(StateUp)` was told).
+- iec102ctl, client: requests no longer stop being sent when the meter never ends an
+  answer the client gave up on and every request has a deadline shorter than the request
+  timeout (v0.24.2: the bound on draining that answer counts the draining of every
+  request).
+
+---
+
 ## v0.18.5
 
 **Date:** 2026-12-13
