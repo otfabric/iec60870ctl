@@ -71,9 +71,9 @@ the station answers with, until its activation termination.
 the request does to the counters besides reading them:
 
   read          report the current values (default)
-  freeze        freeze the counters and report the frozen values
-  freeze-reset  freeze, report, and reset the counters to zero
-  reset         reset the counters to zero; nothing is reported
+  freeze        freeze the counters
+  freeze-reset  freeze the counters and reset them to zero
+  reset         reset the counters to zero
 
 Anything but "read" is a counter freeze command: the station only confirms it and reports
 no totals (IEC 60870-5-101 7.4.8); read the frozen values with a following "read" request.
@@ -85,7 +85,7 @@ Anything but "read" changes the station: energy counters that are reset are gone
   # Counter group 1 as JSON
   iec101ctl client counters --url tcp://10.0.0.5:2401 --group 1 --format json
 
-  # Freeze the counters and read the frozen values
+  # Freeze the counters; read the frozen values with a following counters request
   iec101ctl client counters --url tcp://10.0.0.5:2401 --freeze freeze
 `,
 	}

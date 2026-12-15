@@ -5,6 +5,40 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.18.10
+
+**Date:** 2026-12-15
+**Previous release:** v0.18.9
+
+No command or flag is added or changed.
+
+### Changed
+
+- iec104ctl, server: a counter freeze command (C_CI_NA_1 with freeze 1-3: freeze, freeze
+  with reset, reset) is confirmed only, with no totals and no activation termination; the
+  frozen totals are read with a following counter request (IEC 60870-5-101:2003 7.4.8,
+  mode C). This is what iec101ctl's station and go-iec60870-5 do. The station sent the
+  totals and a termination after the confirmation, and those totals were the readings from
+  before the freeze or reset, so a client that waited for them saw the old values after a
+  reset. iec104ctl's client already returned at the confirmation (since it moved to
+  go-iec60870-5 in v0.9.0) and is unaffected.
+
+### Fixed
+
+- `client counters --help` of iec101ctl and iec104ctl: `--freeze freeze`, `freeze-reset`
+  and `reset` no longer say that the frozen values are reported; iec104ctl's help now
+  says, as iec101ctl's did, that a freeze command is only confirmed and the values are read
+  with a following request.
+
+### Tests
+
+- `TestCounterFreezeIsConfirmedOnly` (iec104ctl): each freeze value is answered by one
+  confirmation alone; the next counter request reads the sequence number advanced, the
+  value kept or reset, and the counters of another group untouched; the event is matched
+  by its detail.
+
+---
+
 ## v0.18.9
 
 **Date:** 2026-12-15

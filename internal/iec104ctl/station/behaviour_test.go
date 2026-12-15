@@ -409,6 +409,58 @@ func TestCounterGroupWithoutCountersIsRefused(t *testing.T) {
 	refusal(t, st, "counter-interrogation", "refused: group 3 has no counters")
 }
 
+// A counter freeze command (freeze 1-3) is confirmed only, with no totals and no
+// termination (IEC 60870-5-101:2003 7.4.8, mode C); a following counter request reads the
+// frozen totals: the sequence number advanced, the value kept or reset to zero, the
+// counters of other groups untouched.
+func TestCounterFreezeIsConfirmedOnly(t *testing.T) {
+	st := stationtest.Start(t, groups)
+	rec := &recorder{}
+	c := dial(t, st, client.WithHandler(rec))
+	ctx := context.Background()
+	group := asdu.CounterGroup1
+	prev := totals(t, c)
+	for i, f := range []uint8{asdu.FreezeWithoutReset, asdu.FreezeWithReset, asdu.FreezeResetOnly} {
+		data, err := c.CounterInterrogate(ctx, 1, group, f)
+		if err != nil || len(data) != 0 {
+			t.Fatalf("freeze %d: %v %v", f, data, err)
+		}
+		now := totals(t, c) // a later request
+		through(t, rec, asdu.C_CI_NA_1, generalRead, i+2)
+		con, neg, term, n := answers(rec, asdu.C_CI_NA_1, func(o asdu.InformationObject) bool {
+			ci, ok := o.(asdu.CounterInterrogation)
+			return ok && ci.Request == group && ci.Freeze == f
+		}, asdu.CounterInterrogation{Request: group}.Cause())
+		if con != 1 || neg != 0 || term != 0 || n != 0 {
+			t.Errorf("freeze %d: %d confirmations, %d negative, %d terminations, %d objects; want one confirmation alone", f, con, neg, term, n)
+		}
+		want := prev[10]
+		want.Sequence = (want.Sequence + 1) % 32
+		if f != asdu.FreezeWithoutReset {
+			want.Value = 0
+		}
+		if now[10] != want {
+			t.Errorf("freeze %d: counter 10 is %+v, want %+v", f, now[10], want)
+		}
+		if now[11] != prev[11] {
+			t.Errorf("freeze %d: counter 11 of group 2 is %+v, was %+v", f, now[11], prev[11])
+		}
+		if !hasDetail(st, "counter-interrogation", fmt.Sprintf("request %d, freeze %d, 1 counters", group, f)) {
+			t.Errorf("freeze %d: not logged: %+v", f, st.Events())
+		}
+		prev = now
+	}
+}
+
+func hasDetail(st *stationtest.Station, kind, detail string) bool {
+	for _, e := range st.Events() {
+		if e.Event == kind && e.Detail == detail {
+			return true
+		}
+	}
+	return false
+}
+
 func TestBroadcastRequestsAreAnsweredAsTheStation(t *testing.T) {
 	st := stationtest.Start(t, stationtest.Model)
 	c := dial(t, st)
