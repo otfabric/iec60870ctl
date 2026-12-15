@@ -5,6 +5,36 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.18.9
+
+**Date:** 2026-12-15
+**Previous release:** v0.18.8
+
+No command or flag is added or changed.
+
+### Changed
+
+- iec104ctl, server: an interrogation (C_IC_NA_1) of a group 1-16 without points is
+  refused with a negative confirmation alone, as iec101ctl's station refuses it; a group
+  with integrated totals only counts as without points, since counters answer a counter
+  interrogation. A station interrogation is still confirmed and terminated when the
+  station has no points for it. Refusing an empty group, here and for counter groups
+  since v0.18.8, is a policy of the simulator, not a requirement of IEC 60870-5-101 or
+  -104; the interop references agree with it because the harness fixture's stations refuse
+  such requests, which shows compatibility with that fixture, not a rule of the standard.
+
+### Tests
+
+- `TestInterrogationGroups` (iec104ctl): a group with points, a group of counters only, an
+  unused group, and a station interrogation of a station without points; a refusal is
+  checked to be one negative confirmation with no data and no termination, and its event
+  by its detail. The assertion moves out of `TestSelectBeforeOperate`.
+- `TestCounterGroupWithoutCountersIsRefused` (iec104ctl) covers all four freeze values,
+  compares address, value and sequence number of every counter after each refusal, checks
+  the whole response, and matches the refusal event by its detail.
+
+---
+
 ## v0.18.8
 
 **Date:** 2026-12-15

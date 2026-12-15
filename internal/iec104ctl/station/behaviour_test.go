@@ -5,6 +5,7 @@ package station_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -205,11 +206,7 @@ func TestSelectBeforeOperate(t *testing.T) {
 	negative(t, a.Command(ctx, 7, asdu.SingleCommand{IOA: 99, Value: true}), asdu.CauseUnknownIOA)
 	negative(t, a.Command(ctx, 7, asdu.DoubleCommand{IOA: 10, Value: asdu.DoubleIndeterminate}), asdu.CauseActivationCon)
 	negative(t, a.Command(ctx, 7, asdu.SingleCommand{IOA: 10, Value: true}), asdu.CauseActivationCon)
-	_, err := a.Interrogate(ctx, 7, asdu.QOIGroup(1))
-	if err != nil {
-		t.Errorf("interrogation of an empty group: %v", err)
-	}
-	_, err = a.CounterInterrogate(ctx, 7, 9, asdu.FreezeRead)
+	_, err := a.CounterInterrogate(ctx, 7, 9, asdu.FreezeRead)
 	negative(t, err, asdu.CauseActivationCon)
 	negative(t, a.ResetProcess(ctx, 7, 9), asdu.CauseActivationCon)
 	if _, err := a.Read(ctx, 7, 99); err == nil {
@@ -223,37 +220,193 @@ func TestSelectBeforeOperate(t *testing.T) {
 	}
 }
 
-// A counter interrogation of a counter group without integrated totals is refused, read
-// and freeze alike, and a refused freeze leaves the counters as they were; a group with
-// counters is answered with them.
-func TestCounterGroupWithoutCountersIsRefused(t *testing.T) {
-	st := stationtest.Start(t, stationtest.Model)
-	c := dial(t, st)
+// groups is a model with points in interrogation group 1, counters only in group 2 (and
+// counter group 1), and nothing in group 3 or counter groups 2 to 4.
+const groups = `
+station: {common_address: 1}
+points:
+  - {ioa: 1, type: M_SP_NA_1, value: true, group: 1}
+  - {ioa: 2, type: M_ME_NB_1, value: 5, group: 1}
+  - {ioa: 10, type: M_IT_NA_1, value: 100, group: 1}
+  - {ioa: 11, type: M_IT_NA_1, value: 200, group: 2}
+`
+
+// answers returns what the recorder saw of the request of type typ that is selected by
+// its qualifier: its confirmations and termination (matched on the qualifier) and the
+// data sent with cause.
+func answers(r *recorder, typ asdu.TypeID, qualifier func(asdu.InformationObject) bool, cause asdu.Cause) (con, negative, term, data int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, a := range r.seen {
+		switch {
+		case a.Type == typ && len(a.Objects) == 1 && qualifier(a.Objects[0]):
+			switch {
+			case a.Cause == asdu.CauseActivationCon && a.Negative:
+				negative++
+			case a.Cause == asdu.CauseActivationCon:
+				con++
+			case a.Cause == asdu.CauseActivationTerm:
+				term++
+			}
+		case a.Type != typ && a.Cause == cause:
+			data += len(a.Objects)
+		}
+	}
+	return con, negative, term, data
+}
+
+// through waits until the recorder has seen want terminations of the requests of type typ
+// selected by qualifier. The client hands a link's ASDUs to the Handler in order on a
+// goroutine of its own, so the Handler may lag behind a request that has returned; once a
+// later request's termination is recorded, so is everything the station sent before it.
+func through(t *testing.T, r *recorder, typ asdu.TypeID, qualifier func(asdu.InformationObject) bool, want int) {
+	t.Helper()
+	eventually(t, "the termination to reach the handler", func() bool {
+		_, _, term, _ := answers(r, typ, qualifier, 0)
+		return term >= want
+	})
+}
+
+func stationRequest(o asdu.InformationObject) bool {
+	i, ok := o.(asdu.Interrogation)
+	return ok && i.Qualifier == asdu.QOIStation
+}
+
+func generalRead(o asdu.InformationObject) bool {
+	ci, ok := o.(asdu.CounterInterrogation)
+	return ok && ci.Request == asdu.CounterGeneral && ci.Freeze == asdu.FreezeRead
+}
+
+// refusedOnly fails unless the request was answered by one negative confirmation alone.
+// It is called once a later request of the same connection is through: the station
+// answers a connection's requests in order, so anything it sent for the refused request
+// has been recorded by then.
+func refusedOnly(t *testing.T, what string, con, negative, term, data int) {
+	t.Helper()
+	if con != 0 || negative != 1 || term != 0 || data != 0 {
+		t.Errorf("%s: %d confirmations, %d negative, %d terminations, %d objects; want one negative confirmation alone", what, con, negative, term, data)
+	}
+}
+
+func refusal(t *testing.T, st *stationtest.Station, kind, detail string) {
+	t.Helper()
+	for _, e := range st.Events() {
+		if e.Event == kind && e.Detail == detail {
+			return
+		}
+	}
+	t.Errorf("no %s event %q in %+v", kind, detail, st.Events())
+}
+
+// An interrogation of a group with points is answered with them; one of a group without
+// points, or with counters only, is refused with a negative confirmation alone; a station
+// interrogation is answered even when the station has no points for it.
+func TestInterrogationGroups(t *testing.T) {
+	st := stationtest.Start(t, groups)
+	rec := &recorder{}
+	c := dial(t, st, client.WithHandler(rec))
 	ctx := context.Background()
-	data, err := c.CounterInterrogate(ctx, 1, asdu.CounterGroup1, asdu.FreezeRead)
-	if err != nil || len(data) != 1 || len(data[0].Objects) != 1 {
-		t.Fatalf("group 1: %v %v", data, err)
+	data, err := c.Interrogate(ctx, 1, asdu.QOIGroup(1))
+	if n := objects(data); err != nil || n != 2 {
+		t.Fatalf("group 1: %d objects, %v", n, err)
 	}
-	for _, f := range []uint8{asdu.FreezeRead, asdu.FreezeWithReset, asdu.FreezeResetOnly} {
-		_, err := c.CounterInterrogate(ctx, 1, asdu.CounterGroup1+2, f)
+	for i, g := range []int{2, 3} {
+		qoi := asdu.QOIGroup(g)
+		_, err := c.Interrogate(ctx, 1, qoi)
 		negative(t, err, asdu.CauseActivationCon)
+		// A later request: once it is through, what the refused one drew is recorded.
+		if _, err := c.Interrogate(ctx, 1, asdu.QOIStation); err != nil {
+			t.Fatal(err)
+		}
+		through(t, rec, asdu.C_IC_NA_1, stationRequest, i+1)
+		con, neg, term, n := answers(rec, asdu.C_IC_NA_1, func(o asdu.InformationObject) bool {
+			i, ok := o.(asdu.Interrogation)
+			return ok && i.Qualifier == qoi
+		}, qoi.Cause())
+		refusedOnly(t, fmt.Sprintf("group %d", g), con, neg, term, n)
+		refusal(t, st, "interrogation", fmt.Sprintf("refused: group %d has no points", g))
 	}
-	data, err = c.CounterInterrogate(ctx, 1, asdu.CounterGeneral, asdu.FreezeRead)
+
+	// A station whose points are counters only answers a station interrogation, empty.
+	only := stationtest.Start(t, `
+station: {common_address: 1}
+points:
+  - {ioa: 10, type: M_IT_NA_1, value: 100}
+`)
+	rec = &recorder{}
+	c = dial(t, only, client.WithHandler(rec))
+	data, err = c.Interrogate(ctx, 1, asdu.QOIStation)
+	if err != nil || objects(data) != 0 {
+		t.Fatalf("station interrogation without points: %v %v", data, err)
+	}
+	through(t, rec, asdu.C_IC_NA_1, stationRequest, 1)
+	con, neg, term, _ := answers(rec, asdu.C_IC_NA_1, stationRequest, asdu.QOIStation.Cause())
+	if con != 1 || neg != 0 || term != 1 {
+		t.Errorf("station interrogation without points: %d confirmations, %d negative, %d terminations", con, neg, term)
+	}
+}
+
+func objects(data []*asdu.ASDU) (n int) {
+	for _, a := range data {
+		n += len(a.Objects)
+	}
+	return n
+}
+
+// totals reads every integrated total of the station: address, value and sequence number.
+func totals(t *testing.T, c *client.Client) map[asdu.IOA]asdu.IntegratedTotal {
+	t.Helper()
+	data, err := c.CounterInterrogate(context.Background(), 1, asdu.CounterGeneral, asdu.FreezeRead)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var values []int32
+	out := map[asdu.IOA]asdu.IntegratedTotal{}
 	for _, a := range data {
 		for _, o := range a.Objects {
-			values = append(values, o.(asdu.IntegratedTotal).Value)
+			it := o.(asdu.IntegratedTotal)
+			out[it.IOA] = asdu.IntegratedTotal{IOA: it.IOA, Value: it.Value, Sequence: it.Sequence}
 		}
 	}
-	if len(values) != 2 || values[0] != 123456 || values[1] != 7 {
-		t.Errorf("counters after the refused freezes: %v", values)
+	return out
+}
+
+// A counter interrogation of a counter group without integrated totals is refused with a
+// negative confirmation alone, for every freeze; a refused freeze or reset leaves the
+// counters as they were, sequence numbers included. A group with counters is answered.
+func TestCounterGroupWithoutCountersIsRefused(t *testing.T) {
+	st := stationtest.Start(t, groups)
+	rec := &recorder{}
+	c := dial(t, st, client.WithHandler(rec))
+	ctx := context.Background()
+	data, err := c.CounterInterrogate(ctx, 1, asdu.CounterGroup1, asdu.FreezeRead)
+	if n := objects(data); err != nil || n != 1 {
+		t.Fatalf("counter group 1: %d objects, %v", n, err)
 	}
-	if !st.HasEvent("counter-interrogation") {
-		t.Error("the refusal was not logged")
+	before := totals(t, c)
+	if len(before) != 2 {
+		t.Fatalf("totals: %+v", before)
 	}
+	group := asdu.CounterGroup1 + 2
+	for i, f := range []uint8{asdu.FreezeRead, asdu.FreezeWithoutReset, asdu.FreezeWithReset, asdu.FreezeResetOnly} {
+		_, err := c.CounterInterrogate(ctx, 1, group, f)
+		negative(t, err, asdu.CauseActivationCon)
+		after := totals(t, c) // a later request
+		through(t, rec, asdu.C_CI_NA_1, generalRead, i+2)
+		if len(after) != len(before) {
+			t.Errorf("freeze %d: totals %+v, were %+v", f, after, before)
+		}
+		for ioa, it := range before {
+			if after[ioa] != it {
+				t.Errorf("freeze %d: counter %d is %+v, was %+v", f, ioa, after[ioa], it)
+			}
+		}
+		con, neg, term, n := answers(rec, asdu.C_CI_NA_1, func(o asdu.InformationObject) bool {
+			ci, ok := o.(asdu.CounterInterrogation)
+			return ok && ci.Request == group && ci.Freeze == f
+		}, asdu.CounterInterrogation{Request: group}.Cause())
+		refusedOnly(t, fmt.Sprintf("freeze %d", f), con, neg, term, n)
+	}
+	refusal(t, st, "counter-interrogation", "refused: group 3 has no counters")
 }
 
 func TestBroadcastRequestsAreAnsweredAsTheStation(t *testing.T) {

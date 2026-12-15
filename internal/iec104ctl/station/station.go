@@ -534,6 +534,16 @@ func (st *Station) interrogation(s *server.Session, req *asdu.ASDU) {
 		}
 		return group == 0 || int(p.spec.Group) == group
 	})
+	if group != 0 && len(data) == 0 {
+		// A group without points (counters answer a counter interrogation, so a group of
+		// counters only is such a group) is refused, as iec101ctl's station refuses it: a
+		// policy of the simulator, not a requirement of the standard. A station
+		// interrogation is answered even without points.
+		_ = s.Negative(req)
+		st.event(types.ServerEvent{Event: "interrogation", Remote: remote(s), CommonAddr: uint16(st.ca),
+			Detail: fmt.Sprintf("refused: group %d has no points", group)})
+		return
+	}
 	_ = s.Confirm(req)
 	n := 0
 	for _, a := range data {
@@ -579,9 +589,9 @@ func (st *Station) counterInterrogation(s *server.Session, req *asdu.ASDU) {
 	}
 	if group != 0 && !st.any(sel) {
 		// A counter group without integrated totals is refused, read and freeze alike, as
-		// iec101ctl's station refuses it (the counter interrogation of the
-		// iec60870-5-interop fixture, which has no counter groups, answers every QCC other
-		// than 5 negatively).
+		// iec101ctl's station refuses it: a policy of the simulator, not a requirement of
+		// the standard (the iec60870-5-interop fixture, which has no counter groups,
+		// answers every QCC other than 5 negatively).
 		_ = s.Negative(req)
 		st.event(types.ServerEvent{Event: "counter-interrogation", Remote: remote(s), CommonAddr: uint16(st.ca),
 			Detail: fmt.Sprintf("refused: group %d has no counters", group)})
