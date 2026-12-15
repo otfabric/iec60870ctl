@@ -169,8 +169,8 @@ Without groups there is one queue for every connection, and the connections are 
 | Request | Answer |
 |---------|--------|
 | General interrogation (`C_IC_NA_1`, QOI 20) | confirmation, every point except integrated totals, termination |
-| Group interrogation (QOI 21-36) | the points of that `group` |
-| Counter interrogation (`C_CI_NA_1`) | the integrated totals, general or of counter group 1-4; a counter group with no integrated total is refused, read and freeze alike. Freeze increments the sequence number; freeze with reset and reset set the counters to zero. The station confirms a freeze and then sends the frozen totals, which iec104ctl's client does not wait for |
+| Group interrogation (QOI 21-36) | the points of that `group`; a group without points (integrated totals do not count: they answer a counter interrogation) is refused with a negative confirmation alone. This is the simulator's policy, the same as iec101ctl's, not a requirement of the standard; a client should still accept a confirmed, empty group from other stations |
+| Counter interrogation (`C_CI_NA_1`) | the integrated totals, general or of counter group 1-4; a counter group with no integrated total is refused with a negative confirmation alone, read and freeze alike (the same policy). Freeze increments the sequence number; freeze with reset and reset set the counters to zero. The station confirms a freeze and then sends the frozen totals, which iec104ctl's client does not wait for |
 | Read (`C_RD_NA_1`) | the point with cause "request", or "unknown information object address" |
 | Clock synchronization (`C_CS_NA_1`) | confirmed; the time tags of the station follow the new time |
 | Test command (`C_TS_TA_1`) | confirmed |
