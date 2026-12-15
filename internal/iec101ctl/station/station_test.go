@@ -338,6 +338,16 @@ points:
 	if err != nil || len(data) != 1 {
 		t.Fatalf("group 2: %v %v", data, err)
 	}
+	// A group without counters is refused, read and freeze alike, as a station
+	// interrogation of a group without points is.
+	for _, f := range []uint8{asdu.FreezeRead, asdu.FreezeWithReset} {
+		if data, err := r.c.CounterInterrogate(c, 1, asdu.CounterGroup1+2, f); err == nil {
+			t.Errorf("group 3 without counters, freeze %d: confirmed with %v", f, data)
+		}
+	}
+	if v, _ := r.st.Value(3); v != int64(20) {
+		t.Errorf("counter 3 is %v after a refused freeze", v)
+	}
 }
 
 // Events are kept for the next line while none is served; class 2 data is not. The

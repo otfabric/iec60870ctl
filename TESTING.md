@@ -18,7 +18,7 @@ independent implementations come as published container images.
 (set in CI) turns a missing image or Docker into a failure instead of a skip; the image of
 each reference can be overridden with `IEC10x_INTEROP_<NAME>_IMAGE`.
 
-## Interop references (iec60870-5-interop v0.7.0)
+## Interop references (iec60870-5-interop v0.9.0)
 
 | Tool | Reference servers (our client) | Reference clients (our server) |
 |------|-------------------------------|--------------------------------|
@@ -30,15 +30,15 @@ each reference can be overridden with `IEC10x_INTEROP_<NAME>_IMAGE`.
 Known upstream bugs are listed by the harness (`known-bugs*.tsv`) and skipped or reported
 as known, never counted as passes.
 
-Last full local run (2026-11-13, Docker on macOS arm64, `make interop V=1` with every
+Last full local run (2026-12-15, the v0.9.0 images, Docker on macOS arm64, `make interop V=1` with every
 `IEC10x_REQUIRE_INTEROP=1`; counts are the `--- PASS` / `--- SKIP` lines of `go test -v`,
 tests and subtests):
 
 | Tool | Pass | Skipped | Fail | Skips |
 |------|------|---------|------|-------|
-| iec101ctl | 399 (22 client scenarios, both link modes, default and four non-default field-size sets; the reference-client cases) | 5 | 0 | digitalpetri balanced station: known upstream bug, confirmed to reproduce before skipping |
+| iec101ctl | 579 (22 client scenarios, both link modes, default and four non-default field-size sets; the reference-client cases) | 5 | 0 | digitalpetri balanced station: known upstream bug, confirmed to reproduce before skipping |
 | iec102ctl | 19 (gisce against the simulated meter: 18 operations) | 0 | 0 | |
-| iec103ctl | 73 | 38 | 0 | known upstream bugs of vitusdong, ARIEC103 and Open103; features an image does not declare |
+| iec103ctl | 93 | 44 | 0 | known upstream bugs of vitusdong, ARIEC103 and Open103; features an image does not declare |
 | iec104ctl | 42 (client subtests against 5 servers, 5 reference clients against the server) | 1 | 0 | j60870 1.8.0 cannot decode C_RD_NA_1: known upstream bug |
 
 ## Writing tests
