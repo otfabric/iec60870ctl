@@ -597,23 +597,28 @@ func (st *Station) counterInterrogation(s *server.Session, req *asdu.ASDU) {
 			Detail: fmt.Sprintf("refused: group %d has no counters", group)})
 		return
 	}
-	var data []*asdu.ASDU
-	if ci.Freeze != asdu.FreezeResetOnly {
-		data = st.report(ci.Cause(), req.Originator, sel)
-	}
 	if ci.Freeze != asdu.FreezeRead {
+		// A counter freeze command: confirmed only; the readings follow a separate counter
+		// request (IEC 60870-5-101:2003 7.4.8, mode C), as iec101ctl's station does.
 		st.mu.Lock()
+		n := 0
 		for _, p := range st.points {
 			if !sel(p) {
 				continue
 			}
+			n++
 			p.seq = (p.seq + 1) % 32
 			if ci.Freeze == asdu.FreezeWithReset || ci.Freeze == asdu.FreezeResetOnly {
 				p.val.f = 0
 			}
 		}
 		st.mu.Unlock()
+		_ = s.Confirm(req)
+		st.event(types.ServerEvent{Event: "counter-interrogation", Remote: remote(s), CommonAddr: uint16(st.ca),
+			Detail: fmt.Sprintf("request %d, freeze %d, %d counters", ci.Request, ci.Freeze, n)})
+		return
 	}
+	data := st.report(ci.Cause(), req.Originator, sel)
 	_ = s.Confirm(req)
 	n := 0
 	for _, a := range data {
