@@ -5,6 +5,25 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.18.8
+
+**Date:** 2026-12-15
+**Previous release:** v0.18.7
+
+No command or flag is added or changed.
+
+### Changed
+
+- iec104ctl, server: a counter interrogation (C_CI_NA_1) of a counter group 1-4 that has
+  no integrated total is refused with a negative confirmation, read and freeze alike, as
+  iec101ctl's station has refused it since v0.18.7. It was confirmed with no counters; a
+  refused freeze or reset leaves the counters as they were. An interrogation (C_IC_NA_1)
+  of a group without points is still confirmed by iec104ctl.
+- docs/iec104ctl/usage.md names the pinned iec60870-5-interop release, v0.9.0 (it named
+  v0.5.0).
+
+---
+
 ## v0.18.7
 
 **Date:** 2026-12-15
