@@ -548,6 +548,18 @@ func (st *Station) interrogation(s *server.Session, req *asdu.ASDU) {
 	st.event(types.ServerEvent{Event: "interrogation", Remote: remote(s), CommonAddr: uint16(st.ca), Detail: fmt.Sprintf("%s, %d objects", detail, n)})
 }
 
+// any reports whether a point of the station satisfies sel.
+func (st *Station) any(sel func(*point) bool) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for _, p := range st.points {
+		if sel(p) {
+			return true
+		}
+	}
+	return false
+}
+
 func (st *Station) counterInterrogation(s *server.Session, req *asdu.ASDU) {
 	req = st.own(req)
 	ci := req.First().(asdu.CounterInterrogation)
@@ -564,6 +576,16 @@ func (st *Station) counterInterrogation(s *server.Session, req *asdu.ASDU) {
 	}
 	sel := func(p *point) bool {
 		return p.typ == asdu.M_IT_NA_1 && (group == 0 || int(p.spec.Group) == group)
+	}
+	if group != 0 && !st.any(sel) {
+		// A counter group without integrated totals is refused, read and freeze alike, as
+		// iec101ctl's station refuses it (the counter interrogation of the
+		// iec60870-5-interop fixture, which has no counter groups, answers every QCC other
+		// than 5 negatively).
+		_ = s.Negative(req)
+		st.event(types.ServerEvent{Event: "counter-interrogation", Remote: remote(s), CommonAddr: uint16(st.ca),
+			Detail: fmt.Sprintf("refused: group %d has no counters", group)})
+		return
 	}
 	var data []*asdu.ASDU
 	if ci.Freeze != asdu.FreezeResetOnly {

@@ -223,6 +223,39 @@ func TestSelectBeforeOperate(t *testing.T) {
 	}
 }
 
+// A counter interrogation of a counter group without integrated totals is refused, read
+// and freeze alike, and a refused freeze leaves the counters as they were; a group with
+// counters is answered with them.
+func TestCounterGroupWithoutCountersIsRefused(t *testing.T) {
+	st := stationtest.Start(t, stationtest.Model)
+	c := dial(t, st)
+	ctx := context.Background()
+	data, err := c.CounterInterrogate(ctx, 1, asdu.CounterGroup1, asdu.FreezeRead)
+	if err != nil || len(data) != 1 || len(data[0].Objects) != 1 {
+		t.Fatalf("group 1: %v %v", data, err)
+	}
+	for _, f := range []uint8{asdu.FreezeRead, asdu.FreezeWithReset, asdu.FreezeResetOnly} {
+		_, err := c.CounterInterrogate(ctx, 1, asdu.CounterGroup1+2, f)
+		negative(t, err, asdu.CauseActivationCon)
+	}
+	data, err = c.CounterInterrogate(ctx, 1, asdu.CounterGeneral, asdu.FreezeRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values []int32
+	for _, a := range data {
+		for _, o := range a.Objects {
+			values = append(values, o.(asdu.IntegratedTotal).Value)
+		}
+	}
+	if len(values) != 2 || values[0] != 123456 || values[1] != 7 {
+		t.Errorf("counters after the refused freezes: %v", values)
+	}
+	if !st.HasEvent("counter-interrogation") {
+		t.Error("the refusal was not logged")
+	}
+}
+
 func TestBroadcastRequestsAreAnsweredAsTheStation(t *testing.T) {
 	st := stationtest.Start(t, stationtest.Model)
 	c := dial(t, st)
