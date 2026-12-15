@@ -5,6 +5,31 @@ tools share one version; each section is headed exactly `## vX.Y.Z` and ends wit
 `---` ([docs/RELEASING.md](docs/RELEASING.md)). The releases of iec104ctl from its own
 repository are in [docs/iec104ctl/HISTORY.md](docs/iec104ctl/HISTORY.md).
 
+## v0.18.7
+
+**Date:** 2026-12-15
+**Previous release:** v0.18.6
+
+No command or flag is added or changed.
+
+### Changed
+
+- go-iec60870-5 v0.25.1 (was v0.24.2). For the tools nothing changes: v0.25.0 adds
+  `Config.SystemTime` to the IEC 102 server, which iec102ctl does not set, and v0.25.1
+  only moves the library's interop pins.
+- Interop: the reference images are those of iec60870-5-interop v0.9.0 (container
+  contract 2.4), pinned by digest in `interop/<tool>/` and the same as go-iec60870-5
+  v0.25.1. The copied case tables follow v0.9.0 (IEC 101: 64 to 97 cases; IEC 103: 7 more
+  cases) and so do the known-bug tables. TESTING.md has the counts of the run on these
+  images.
+- iec101ctl, server: a counter interrogation (C_CI_NA_1) of a counter group 1-4 that has
+  no integrated total is refused with a negative confirmation, read and freeze alike, as
+  an interrogation of a group without points already was. It was confirmed with no
+  counters, which the case `counter-interrogate-qcc-1` of the harness fixture (any QCC
+  other than 5 refused, the fixture has no counter groups) caught.
+
+---
+
 ## v0.18.6
 
 **Date:** 2026-12-14

@@ -123,7 +123,7 @@ How the station handles a command:
 |---------|--------|
 | General interrogation (`C_IC_NA_1`, QOI 20) | confirmation, every point except integrated totals, termination. Points are sent without time tag in ascending address order; consecutive points of one type share an ASDU |
 | Group interrogation (QOI 21-36) | the points of that `group`; a group without points is refused (negative confirmation) |
-| Counter interrogation (`C_CI_NA_1`) | a counter request (freeze 0): the integrated totals, general or of counter group 1-4, then the termination. A counter freeze command (freeze 1-3): confirmed only, as IEC 60870-5-101 7.4.8 describes; freeze increments the sequence number, freeze with reset and reset set the counters to zero. Refused with `counter_freeze: false` |
+| Counter interrogation (`C_CI_NA_1`) | a counter request (freeze 0): the integrated totals, general or of counter group 1-4, then the termination; a counter group with no integrated total is refused, read and freeze alike, as an interrogation group without points is. A counter freeze command (freeze 1-3): confirmed only, as IEC 60870-5-101 7.4.8 describes; freeze increments the sequence number, freeze with reset and reset set the counters to zero. Refused with `counter_freeze: false` |
 | Read (`C_RD_NA_1`) | the point with cause "request", or "unknown information object address" |
 | Clock synchronization (`C_CS_NA_1`) | confirmed; the station's clock is set to the time plus the transmission delay it was given, and its time tags follow it |
 | Delay acquisition (`C_CD_NA_1`) | cause activation: confirmed with the time of the request plus the station's reaction time; cause spontaneous ("set delay"): the transmission delay is kept for clock synchronization, nothing is answered |

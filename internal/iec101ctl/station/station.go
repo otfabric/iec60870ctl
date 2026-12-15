@@ -403,6 +403,18 @@ func (st *Station) report(cause asdu.Cause, originator uint8, sel func(*point) b
 	return out
 }
 
+// any reports whether a point of the station satisfies sel.
+func (st *Station) any(sel func(*point) bool) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for _, p := range st.points {
+		if sel(p) {
+			return true
+		}
+	}
+	return false
+}
+
 // own addresses the mirror of a broadcast request with the station's own common address.
 func (st *Station) own(req *asdu.ASDU) *asdu.ASDU {
 	if req.CommonAddr == st.ca {
@@ -470,6 +482,14 @@ func (c *conn) counterInterrogation(s *server.Server, req *asdu.ASDU, ci asdu.Co
 	}
 	sel := func(p *point) bool {
 		return p.typ == asdu.M_IT_NA_1 && (group == 0 || int(p.spec.Group) == group)
+	}
+	if group != 0 && !st.any(sel) {
+		// As a station interrogation of a group without points: refused (the
+		// counter interrogation of the iec60870-5-interop fixture, which has no
+		// counter groups, answers every QCC other than 5 negatively).
+		_ = s.Negative(req)
+		st.event(c.ev("counter-interrogation", fmt.Sprintf("refused: group %d has no counters", group)))
+		return
 	}
 	if ci.Freeze != asdu.FreezeRead {
 		// A counter freeze command: confirmed only (IEC 60870-5-101:2003 7.4.8, mode C).

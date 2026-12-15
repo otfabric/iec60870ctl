@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 // Package interop runs the built iec104ctl against the IEC 104 reference images of
-// otfabric/iec60870-5-interop v0.7.0, in both directions: iec104ctl client against each
+// otfabric/iec60870-5-interop v0.9.0, in both directions: iec104ctl client against each
 // reference server, and each reference client against iec104ctl server start. Run it with
 // make interop (Docker required).
 package interop
@@ -24,23 +24,23 @@ import (
 	"time"
 )
 
-// The references: the IEC 104 images of otfabric/iec60870-5-interop v0.7.0 (lib60870-C
+// The references: the IEC 104 images of otfabric/iec60870-5-interop v0.9.0 (lib60870-C
 // v2.4.1, OpenMUC j60870 1.8.0, wendy512/iec104 v1.0.4, cB-Sigma/iec60870 v0.3.0,
 // pascaldekloe/part5 v0.3.0), pinned by multi-arch index digest: the digests of the
 // release's manifest.json, the same as go-iec60870-5 v0.5.2 iec104/interop/harness.go.
 const (
-	interopRelease = "v0.7.0"
+	interopRelease = "v0.9.0"
 	readyFile      = "/run/iec60870-5-interop/ready"
 )
 
 type adapter struct{ name, env, image string }
 
 var references = []adapter{
-	{"lib60870", "IEC104_INTEROP_LIB60870_IMAGE", "ghcr.io/otfabric/iec60870-5-interop-iec104-lib60870@sha256:6a63d8e6a4eab49d2e41efc0d1ed61e5a98045f501ebb6dd1cd908aa66871780"},
-	{"openmuc", "IEC104_INTEROP_OPENMUC_IMAGE", "ghcr.io/otfabric/iec60870-5-interop-iec104-openmuc@sha256:821362998f60bbc220a5f15eaa2b011e18620874a9af10ad809319d825b99fa2"},
-	{"wendy512", "IEC104_INTEROP_WENDY512_IMAGE", "ghcr.io/otfabric/iec60870-5-interop-iec104-wendy512@sha256:3b43a9d752f293bf19341828c0213b221edac834c237b24aa377da92330e3b17"},
-	{"cbsigma", "IEC104_INTEROP_CBSIGMA_IMAGE", "ghcr.io/otfabric/iec60870-5-interop-iec104-cbsigma@sha256:ff7de5742863e004a5395341a72f397fb6d2ad4a8f128606b758d8b641d421b1"},
-	{"part5", "IEC104_INTEROP_PART5_IMAGE", "ghcr.io/otfabric/iec60870-5-interop-iec104-part5@sha256:16ce2a617d55cc799c9d628a9b77612ad59d524afbb7a415a06761ed1f9403ca"},
+	{"lib60870", "IEC104_INTEROP_LIB60870_IMAGE", "ghcr.io/otfabric/iec60870-5-interop-iec104-lib60870@sha256:763a45b01b1853e98617145fed28b03f47b5b5ba4eb3e3448cbc1aa4de1ceeda"},
+	{"openmuc", "IEC104_INTEROP_OPENMUC_IMAGE", "ghcr.io/otfabric/iec60870-5-interop-iec104-openmuc@sha256:bce0c994d0e550417ce2b3737dfdfccba5c5b9c288aae0f93d41f983bb0e8f43"},
+	{"wendy512", "IEC104_INTEROP_WENDY512_IMAGE", "ghcr.io/otfabric/iec60870-5-interop-iec104-wendy512@sha256:241f308526d90a695c303d3c48400de0bce0a8158f98d84699fd7ac5070d92e5"},
+	{"cbsigma", "IEC104_INTEROP_CBSIGMA_IMAGE", "ghcr.io/otfabric/iec60870-5-interop-iec104-cbsigma@sha256:074229f14f7d20258db10b433418aeca279c8cdea68bc656e8232221a7fbc7de"},
+	{"part5", "IEC104_INTEROP_PART5_IMAGE", "ghcr.io/otfabric/iec60870-5-interop-iec104-part5@sha256:5bfa8a20cf9576cd345d66a964432b84642c0b2867c9c3b74d3d030e98548206"},
 }
 
 // require makes a missing prerequisite a failure instead of a skip (CI sets it).
