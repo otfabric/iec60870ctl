@@ -332,8 +332,10 @@ func Serve(ctx context.Context, l net.Listener, handle func(ctx context.Context,
 		select {
 		case waiting <- struct{}{}:
 		default:
-			_ = nc.Close()
+			// Reported before the close, so that a peer which sees the close knows its
+			// refusal is reported (queued or counted as dropped).
 			notify(report{remote: remote})
+			_ = nc.Close()
 			continue
 		}
 		wg.Add(1)
@@ -348,8 +350,8 @@ func Serve(ctx context.Context, l net.Listener, handle func(ctx context.Context,
 				<-waiting
 			case <-wait.C:
 				<-waiting
-				_ = nc.Close()
 				notify(report{remote: remote})
+				_ = nc.Close()
 				return
 			case <-ctx.Done():
 				<-waiting

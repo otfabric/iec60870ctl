@@ -29,6 +29,11 @@ No command or flag is added or changed.
   and `reset` no longer say that the frozen values are reported; iec104ctl's help now
   says, as iec101ctl's did, that a freeze command is only confirmed and the values are read
   with a following request.
+- Servers of all four tools (`internal/line`): a refused connection is reported to the
+  event log (queued, or counted as dropped) before it is closed, where it was closed first.
+  A peer that saw the close could not tell its refusal was reported yet, which made
+  `TestServeUnreportedAndAbandoned` fail now and then (one report too many, seen in the
+  release run of v0.18.10). The same order for a connection dropped after `BusyGrace`.
 
 ### Tests
 
